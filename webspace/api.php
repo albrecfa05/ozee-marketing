@@ -8,6 +8,7 @@ require __DIR__ . '/lib/ki.php';
 require __DIR__ . '/lib/mail.php';
 require __DIR__ . '/lib/insights.php';
 require __DIR__ . '/lib/bericht.php';
+require __DIR__ . '/lib/verbindungen.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -77,6 +78,8 @@ case 'me':
         'kuenstler' => setting('kuenstler', 'Ozee'),
         'base' => base_url(),
         'kalender_url' => base_url() . '/cal.php?t=' . substr($kal, 0, 32),
+        'posteingang_neu' => (int)q_val('SELECT COUNT(*) FROM ' . t('mails') . " WHERE status = 'neu'"),
+        'hat_postfach' => (bool)array_filter(postfaecher(), fn($p) => !empty($p['aktiv'])),
         'cron_url' => $isAdmin ? base_url() . '/cron.php?t=' . (oz_config()['cron_token'] ?? '') : null,
         'ki' => ki_aktiv(), 'theme' => setting('theme', 'ozee'),
         'dna' => ['kuenstler' => setting('kuenstler', 'Ozee'), 'genre' => setting('dna_genre'), 'vibe' => setting('dna_vibe'), 'referenzen' => setting('dna_referenzen'),
@@ -108,6 +111,9 @@ case 'dashboard':
         @set_time_limit(60);
         sync_all();
     }
+    // Autopilot höchstens stündlich (falls kein Cron-Job läuft)
+    $ap = meta_get('ap_lauf');
+    if (!$ap || strtotime($ap) < time() - 3600) { try { autopilot(); } catch (Throwable $e) { protokoll('fehler', 'Autopilot: ' . $e->getMessage()); } }
     $kpis = [];
     foreach ($KENNZAHLEN as [$p, $k, $pl, $label]) {
         $akt = q_one("SELECT wert, datum FROM {$TB('metrics')} WHERE plattform=? AND kennzahl=? ORDER BY datum DESC LIMIT 1", [$p, $k]);
@@ -153,6 +159,9 @@ case 'dashboard':
         'score' => profil_score()['score'],
         'events' => q_all("SELECT * FROM {$TB('events')} WHERE datum >= ? ORDER BY datum LIMIT 3", [$heute]),
         'serie' => posting_serie(),
+        'posteingang' => q_all("SELECT kategorie, COUNT(*) AS n FROM {$TB('mails')} WHERE status = 'neu' GROUP BY kategorie"),
+        'mails_wichtig' => q_all("SELECT id, von, von_name, betreff, kategorie, hinweis, datum FROM {$TB('mails')} WHERE status = 'neu' AND (kategorie IN ('booking','label','playlist','kollab','presse') OR kontakt_id IS NOT NULL OR bezug IS NOT NULL) ORDER BY datum DESC LIMIT 5"),
+        'termine' => q_all("SELECT tm.*, NULL AS kalender FROM {$TB('termine')} tm WHERE tm.start >= ? AND tm.start < ? ORDER BY tm.start LIMIT 12", [$heute, date('Y-m-d', strtotime('+8 days'))]),
         'einnahmen30' => (float)q_val("SELECT COALESCE(SUM(betrag),0) FROM {$TB('revenue')} WHERE datum >= ?", [date('Y-m-d', strtotime('-30 days'))]),
         'artist' => json_decode((string)meta_get('spotify_artist_cache', 'null'), true),
         'sync' => ['zeit' => meta_get('last_sync'), 'ergebnis' => json_decode((string)meta_get('last_sync_result', '{}'), true)],
@@ -206,11 +215,12 @@ case 'release_get':
 case 'release_save':
     $titel = (string)$v('titel');
     if ($titel === '') fail('Titel fehlt');
-    $f = [$titel, $v('artists'), $v('label'), $v('typ') ?: 'single', $dateOrNull('datum'), $v('status') ?: 'geplant', $v('cover_url'), $v('spotify_url'), $v('notizen'), $v('art') === 'erscheint_in' ? 'erscheint_in' : 'eigen', $v('soundcloud_url')];
+    $web = in_array($v('website'), ['auto', 'ankuendigen', 'nein'], true) ? $v('website') : 'auto';
+    $f = [$titel, $v('artists'), $v('label'), $v('typ') ?: 'single', $dateOrNull('datum'), $v('status') ?: 'geplant', $v('cover_url'), $v('spotify_url'), $v('notizen'), $v('art') === 'erscheint_in' ? 'erscheint_in' : 'eigen', $v('soundcloud_url'), $web];
     if ($id = $int('id')) {
-        q("UPDATE {$TB('releases')} SET titel=?, artists=?, label=?, typ=?, datum=?, status=?, cover_url=?, spotify_url=?, notizen=?, art=?, soundcloud_url=? WHERE id=?", [...$f, $id]);
+        q("UPDATE {$TB('releases')} SET titel=?, artists=?, label=?, typ=?, datum=?, status=?, cover_url=?, spotify_url=?, notizen=?, art=?, soundcloud_url=?, website=? WHERE id=?", [...$f, $id]);
     } else {
-        q("INSERT INTO {$TB('releases')} (titel, artists, label, typ, datum, status, cover_url, spotify_url, notizen, art, soundcloud_url, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [...$f, now_db()]);
+        q("INSERT INTO {$TB('releases')} (titel, artists, label, typ, datum, status, cover_url, spotify_url, notizen, art, soundcloud_url, website, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", [...$f, now_db()]);
         $id = (int)db()->lastInsertId();
         if (!empty($in['checkliste'])) {
             foreach (explode("\n", (string)setting('checkliste', default_checklist())) as $zeile) {
@@ -407,10 +417,255 @@ case 'fan_delete':
     q("DELETE FROM {$TB('fans')} WHERE id = ?", [$int('id')]);
     out(['ok' => true]);
 
+
+// ---------- Posteingang ----------
+case 'posteingang':
+    $where = []; $p = [];
+    $status = (string)($_GET['status'] ?? 'offen');
+    if ($status === 'offen') $where[] = "m.status IN ('neu','gelesen')";
+    elseif (in_array($status, ['neu', 'gelesen', 'erledigt'], true)) { $where[] = 'm.status = ?'; $p[] = $status; }
+    if (($k = (string)($_GET['kat'] ?? '')) !== '') {
+        if ($k === 'wichtig') $where[] = "(m.kategorie IN ('booking','label','playlist','kollab','presse','fan') OR m.kontakt_id IS NOT NULL OR m.bezug IS NOT NULL)";
+        else { $where[] = 'm.kategorie = ?'; $p[] = $k; }
+    }
+    if (($kt = (string)($_GET['konto'] ?? '')) !== '') { $where[] = 'm.konto = ?'; $p[] = $kt; }
+    if (mb_strlen($qq = trim((string)($_GET['q'] ?? ''))) >= 2) {
+        $like = '%' . str_replace(['\\', '%', '_'], '', $qq) . '%';
+        $where[] = '(m.betreff LIKE ? OR m.von LIKE ? OR m.von_name LIKE ? OR m.text LIKE ?)'; array_push($p, $like, $like, $like, $like);
+    }
+    $rows = q_all("SELECT m.id, m.konto, m.von, m.von_name, m.betreff, m.datum, m.kategorie, m.status, m.kontakt_id, m.bezug, m.hinweis, m.anhaenge, SUBSTR(m.text, 1, 400) AS vorschau FROM {$TB('mails')} m" . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY m.datum DESC LIMIT 200', $p);
+    foreach ($rows as &$r) { $r['vorschau'] = mb_substr(trim(preg_replace('/\s+/', ' ', preg_replace('/^>.*$/m', '', (string)$r['vorschau']))), 0, 160); }
+    unset($r);
+    $konten = [];
+    foreach (postfaecher() as $pf) { $st = postfach_status($pf['id']); $konten[] = ['id' => $pf['id'], 'name' => $pf['name'] ?: $pf['email'], 'email' => $pf['email'], 'aktiv' => !empty($pf['aktiv']), 'abruf' => $st['abruf'] ?? null, 'fehler' => $st['fehler'] ?? null]; }
+    out(['rows' => $rows, 'kategorien' => MAIL_KATEGORIEN,
+        'zaehler' => q_all("SELECT kategorie, COUNT(*) AS n, SUM(CASE WHEN status = 'neu' THEN 1 ELSE 0 END) AS neu FROM {$TB('mails')} WHERE status IN ('neu','gelesen') GROUP BY kategorie"),
+        'konten' => $konten, 'neu' => (int)q_val("SELECT COUNT(*) FROM {$TB('mails')} WHERE status = 'neu'")]);
+
+case 'mail_get':
+    $m = q_one("SELECT * FROM {$TB('mails')} WHERE id = ?", [$int('id', (int)($_GET['id'] ?? 0))]);
+    if (!$m) fail('Mail nicht gefunden', 404);
+    $m['war_neu'] = $m['status'] === 'neu';
+    if ($m['war_neu']) { q("UPDATE {$TB('mails')} SET status = 'gelesen' WHERE id = ?", [$m['id']]); $m['status'] = 'gelesen'; }
+    $pf = null; foreach (postfaecher() as $x) if ($x['id'] === $m['konto']) $pf = $x;
+    $m['konto_name'] = $pf ? ($pf['name'] ?: $pf['email']) : $m['konto'];
+    $m['konto_email'] = $pf['email'] ?? '';
+    $m['webmail'] = $pf ? webmail_link($pf, $m) : '';
+    $m['kontakt'] = $m['kontakt_id'] ? q_one("SELECT id, name, typ, firma FROM {$TB('contacts')} WHERE id = ?", [$m['kontakt_id']]) : null;
+    $m['pitch'] = null;
+    if (preg_match('/^pitch:(\d+)$/', (string)$m['bezug'], $bm)) $m['pitch'] = q_one("SELECT pi.id, pi.status, pi.release_id, pl.name AS playlist, r.titel FROM {$TB('pitches')} pi JOIN {$TB('playlists')} pl ON pl.id = pi.playlist_id JOIN {$TB('releases')} r ON r.id = pi.release_id WHERE pi.id = ?", [(int)$bm[1]]);
+    $m['termin'] = datum_im_text($m['betreff'] . "\n" . $m['text']);
+    $m['verlauf'] = $m['von'] ? q_all("SELECT id, betreff, datum, status FROM {$TB('mails')} WHERE von = ? AND id <> ? ORDER BY datum DESC LIMIT 6", [$m['von'], $m['id']]) : [];
+    out($m);
+
+case 'mail_status':
+    $st = (string)$v('status');
+    if (!in_array($st, ['neu', 'gelesen', 'erledigt'], true)) fail('Unbekannter Status');
+    $ids = array_map('intval', (array)($in['ids'] ?? [$int('id')]));
+    foreach ($ids as $id) q("UPDATE {$TB('mails')} SET status = ? WHERE id = ?", [$st, $id]);
+    out(['ok' => true, 'neu' => (int)q_val("SELECT COUNT(*) FROM {$TB('mails')} WHERE status = 'neu'")]);
+
+case 'mail_kategorie':
+    $kat = (string)$v('kategorie');
+    if (!isset(MAIL_KATEGORIEN[$kat])) fail('Unbekannte Kategorie');
+    $m = q_one("SELECT * FROM {$TB('mails')} WHERE id = ?", [$int('id')]);
+    if (!$m) fail('Mail nicht gefunden', 404);
+    q("UPDATE {$TB('mails')} SET kategorie = ? WHERE id = ?", [$kat, $m['id']]);
+    $n = 0;
+    if (in_array($v('regel'), ['absender', 'domain'], true) && $m['von']) {
+        $regeln = json_decode((string)meta_get('mail_regeln', '{}'), true) ?: [];
+        $domain = substr(strrchr($m['von'], '@') ?: '', 1);
+        $key = $v('regel') === 'absender' ? 'absender:' . $m['von'] : 'domain:' . $domain;
+        $regeln[$key] = $kat;
+        meta_set('mail_regeln', json_encode($regeln, JSON_UNESCAPED_UNICODE));
+        $st = $v('regel') === 'absender' ? q("UPDATE {$TB('mails')} SET kategorie = ? WHERE von = ? AND status <> 'erledigt'", [$kat, $m['von']]) : q("UPDATE {$TB('mails')} SET kategorie = ? WHERE von LIKE ? AND status <> 'erledigt'", [$kat, '%@' . $domain]);
+        $n = $st->rowCount();
+    }
+    out(['ok' => true, 'weitere' => max(0, $n - 1)]);
+
+case 'mail_regeln':
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $regeln = json_decode((string)meta_get('mail_regeln', '{}'), true) ?: [];
+        unset($regeln[(string)$v('key')]);
+        meta_set('mail_regeln', json_encode($regeln, JSON_UNESCAPED_UNICODE));
+    }
+    out(['regeln' => json_decode((string)meta_get('mail_regeln', '{}'), true) ?: new stdClass()]);
+
+case 'mail_sync':
+    @set_time_limit(120);
+    $auto = !empty($in['auto']);
+    $r = mail_sync_alle($auto);
+    out(['ok' => true, 'ergebnis' => $r, 'neu' => (int)q_val("SELECT COUNT(*) FROM {$TB('mails')} WHERE status = 'neu'")]);
+
+case 'mail_aufraeumen':
+    $kat = (string)$v('kategorie');
+    $st = isset(MAIL_KATEGORIEN[$kat]) ? q("UPDATE {$TB('mails')} SET status = 'erledigt' WHERE kategorie = ? AND status <> 'erledigt'", [$kat]) : q("UPDATE {$TB('mails')} SET status = 'erledigt' WHERE status <> 'erledigt'");
+    out(['ok' => true, 'n' => $st->rowCount()]);
+
+case 'mail_antwort':
+    $m = q_one("SELECT * FROM {$TB('mails')} WHERE id = ?", [$int('id')]);
+    if (!$m) fail('Mail nicht gefunden', 404);
+    $ziel = trim((string)$v('ziel')) ?: 'freundlich und professionell antworten';
+    $prompt = "Du schreibst E-Mails für den Künstler " . setting('kuenstler', 'Ozee') . ".\n" . ki_kontext() . "\n\nEingegangene Mail (Kategorie: " . (MAIL_KATEGORIEN[$m['kategorie']][1] ?? $m['kategorie']) . ")\nVon: " . ($m['von_name'] ?: $m['von']) . "\nBetreff: " . $m['betreff'] . "\n\n" . mb_substr($m['text'], 0, 6000)
+        . "\n\nAufgabe: Schreibe eine Antwort. Ziel: $ziel.\nAntworte in der Sprache der eingegangenen Mail, kurz, natürlich, ohne Floskeln. Gib nur den Mailtext aus (ohne Betreffzeile). Wo Infos fehlen (Gage, Termine), setze [eckige Klammern].";
+    if (ki_aktiv()) { try { out(['text' => ki_anfrage($prompt, 900), 'ki' => true]); } catch (Throwable $e) { out(['prompt' => $prompt, 'ki' => false, 'fehler' => $e->getMessage()]); } }
+    out(['prompt' => $prompt, 'ki' => false]);
+
+case 'mail_auftritt':
+    $m = q_one("SELECT * FROM {$TB('mails')} WHERE id = ?", [$int('id')]);
+    if (!$m) fail('Mail nicht gefunden', 404);
+    if ($v('titel') === '') fail('Titel fehlt');
+    q("INSERT INTO {$TB('events')} (titel, ort, stadt, datum, zeit, notiz, oeffentlich, created) VALUES (?,?,?,?,?,?,?,?)",
+        [$v('titel'), $v('ort'), $v('stadt'), $dateOrNull('datum'), $v('zeit'), trim('Anfrage von ' . ($m['von_name'] ?: $m['von']) . ' (' . $m['von'] . ")\nBetreff: " . $m['betreff'] . "\n" . $v('notiz')), $int('oeffentlich', 0), now_db()]);
+    $eid = (int)db()->lastInsertId();
+    q("UPDATE {$TB('mails')} SET bezug = ? WHERE id = ?", ['event:' . $eid, $m['id']]);
+    protokoll('mail', 'Auftritt „' . $v('titel') . '“ aus Mail angelegt', '#/events');
+    out(['ok' => true, 'id' => $eid]);
+
+// ---------- Postfächer (nur Admins) ----------
+case 'postfaecher_get':
+    $needAdmin();
+    $l = [];
+    foreach (postfaecher() as $pf) { $st = postfach_status($pf['id']); $pf['pass'] = !empty($pf['pass']) ? '••••••••' : ''; $l[] = $pf + ['status' => $st, 'anzahl' => (int)q_val("SELECT COUNT(*) FROM {$TB('mails')} WHERE konto = ?", [$pf['id']])]; }
+    out(['rows' => $l, 'openssl' => function_exists('openssl_encrypt')]);
+
+case 'postfach_save':
+    $needAdmin();
+    $email = strtolower(trim((string)$v('email')));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Bitte eine gültige Mail-Adresse.');
+    $l = postfaecher(); $id = (string)$v('id'); $idx = null;
+    foreach ($l as $i => $x) if ($x['id'] === $id) $idx = $i;
+    $vg = postfach_vorgabe($email);
+    $pf = $idx !== null ? $l[$idx] : ['id' => substr(bin2hex(random_bytes(6)), 0, 10), 'pass' => ''];
+    $pf['name'] = mb_substr((string)$v('name'), 0, 60) ?: $email;
+    $pf['email'] = $email;
+    $pf['host'] = preg_replace('/[^a-z0-9.-]/i', '', (string)$v('host')) ?: $vg['host'];
+    $pf['port'] = $int('port', 993) ?: 993;
+    $pf['user'] = trim((string)$v('user')) ?: $email;
+    $pf['ordner'] = trim((string)$v('ordner')) ?: 'INBOX';
+    $pf['aktiv'] = $int('aktiv', 1) ? 1 : 0;
+    $pass = (string)($in['pass'] ?? '');
+    if ($pass !== '' && $pass !== '••••••••') $pf['pass'] = geheim_zu(str_contains($pf['host'], 'gmail') ? str_replace(' ', '', $pass) : $pass);
+    if ($pf['pass'] === '') fail('Passwort fehlt.');
+    // Erst testen, dann speichern
+    try {
+        $imap = new ImapVerbindung($pf['host'], (int)$pf['port']);
+        $imap->befehl('LOGIN ' . imap_q($pf['user']) . ' ' . imap_q(geheim_auf($pf['pass'])));
+        $anz = null; foreach ($imap->befehl('EXAMINE ' . imap_q($pf['ordner'])) as $z) if (preg_match('/^\* (\d+) EXISTS/i', $z['text'], $mm)) $anz = (int)$mm[1];
+        $imap->abmelden();
+    } catch (Throwable $e) { fail('Verbindung klappt noch nicht: ' . $e->getMessage()); }
+    if ($idx !== null) $l[$idx] = $pf; else $l[] = $pf;
+    postfaecher_speichern($l);
+    protokoll('verbindung', 'Postfach ' . $email . ' verbunden');
+    $r = null;
+    if (!empty($in['abrufen'])) { try { $r = postfach_abrufen($pf); } catch (Throwable $e) { $r = ['fehler' => $e->getMessage()]; } }
+    out(['ok' => true, 'id' => $pf['id'], 'im_postfach' => $anz, 'abruf' => $r ? ['neu' => $r['neu'] ?? 0, 'fehler' => $r['fehler'] ?? null] : null]);
+
+case 'postfach_delete':
+    $needAdmin();
+    $id = (string)$v('id');
+    postfaecher_speichern(array_filter(postfaecher(), fn($x) => $x['id'] !== $id));
+    meta_set('pf_' . $id, '{}');
+    if (!empty($in['mails'])) q("DELETE FROM {$TB('mails')} WHERE konto = ?", [$id]);
+    out(['ok' => true]);
+
+// ---------- Kalender-Import ----------
+case 'kalender_get':
+    $l = [];
+    foreach (kalender_liste() as $k) { $st = json_decode((string)meta_get('kal_' . $k['id'], '{}'), true) ?: []; if (!$isAdmin) unset($k['url']); else $k['url_kurz'] = preg_replace('~^(https://[^/]+/).{10,}(.{6})$~', '$1…$2', $k['url']); $l[] = $k + ['status' => $st]; }
+    out(['rows' => $l]);
+
+case 'kalender_save':
+    $needAdmin();
+    $url = trim((string)$v('url'));
+    $url = preg_replace('~^webcals?://~i', 'https://', $url);
+    $l = kalender_liste(); $id = (string)$v('id'); $idx = null;
+    foreach ($l as $i => $x) if ($x['id'] === $id) $idx = $i;
+    $k = $idx !== null ? $l[$idx] : ['id' => substr(bin2hex(random_bytes(6)), 0, 10)];
+    if ($url !== '' && !str_contains($url, '…')) {
+        if (!preg_match('~^https://~i', $url)) fail('Die Kalender-Adresse muss mit https:// beginnen.');
+        $k['url'] = $url;
+    }
+    if (empty($k['url'])) fail('Kalender-Adresse fehlt.');
+    $k['name'] = mb_substr((string)$v('name'), 0, 60) ?: 'Kalender';
+    $k['art'] = $v('art') === 'auftritte' ? 'auftritte' : 'termine';
+    $k['oeffentlich'] = $int('oeffentlich', 1) ? 1 : 0;
+    try { $r = kalender_abgleichen($k); } catch (Throwable $e) { fail($e->getMessage()); }
+    if ($idx !== null) $l[$idx] = $k; else $l[] = $k;
+    kalender_liste_speichern($l);
+    meta_set('kal_' . $k['id'], json_encode(['abruf' => now_db(), 'fehler' => null] + $r, JSON_UNESCAPED_UNICODE));
+    protokoll('verbindung', 'Kalender „' . $k['name'] . '“ verbunden (' . $r['termine'] . ' Termine)');
+    out(['ok' => true] + $r);
+
+case 'kalender_delete':
+    $needAdmin();
+    $id = (string)$v('id');
+    kalender_liste_speichern(array_filter(kalender_liste(), fn($x) => $x['id'] !== $id));
+    q("DELETE FROM {$TB('termine')} WHERE quelle = ?", [$id]);
+    q("UPDATE {$TB('events')} SET kal_uid = NULL WHERE kal_uid LIKE ?", [$id . ':%']);
+    out(['ok' => true]);
+
+case 'kalender_sync':
+    out(['ok' => true, 'ergebnis' => kalender_sync_alle()]);
+
+case 'termine':
+    $von = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['von'] ?? '')) ? $_GET['von'] : date('Y-m-d', strtotime('-7 days'));
+    $bis = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['bis'] ?? '')) ? $_GET['bis'] : date('Y-m-d', strtotime('+60 days'));
+    $namen = []; foreach (kalender_liste() as $k) $namen[$k['id']] = $k['name'];
+    $rows = q_all("SELECT * FROM {$TB('termine')} WHERE start >= ? AND start < ? ORDER BY start LIMIT 500", [$von, date('Y-m-d', strtotime($bis . ' +1 day'))]);
+    foreach ($rows as &$r) $r['kalender'] = $namen[$r['quelle']] ?? '';
+    unset($r);
+    out(['rows' => $rows]);
+
+// ---------- Verbindungen: Überblick ----------
+case 'verbindungen':
+    $sync = json_decode((string)meta_get('last_sync_result', '{}'), true) ?: [];
+    $kz = fn($p) => q_one("SELECT MAX(datum) AS d FROM {$TB('metrics')} WHERE plattform = ? AND quelle = 'auto'", [$p])['d'] ?? null;
+    $ig = ig_token(); $tt = tt_token();
+    $pfs = []; foreach (postfaecher() as $pf) { $st = postfach_status($pf['id']); $pfs[] = ['id' => $pf['id'], 'name' => $pf['name'], 'email' => $pf['email'], 'aktiv' => !empty($pf['aktiv']), 'abruf' => $st['abruf'] ?? null, 'fehler' => $st['fehler'] ?? null]; }
+    $kals = []; foreach (kalender_liste() as $k) { $st = json_decode((string)meta_get('kal_' . $k['id'], '{}'), true) ?: []; $kals[] = ['id' => $k['id'], 'name' => $k['name'], 'art' => $k['art'] ?? 'termine', 'abruf' => $st['abruf'] ?? null, 'fehler' => $st['fehler'] ?? null, 'termine' => $st['termine'] ?? null]; }
+    out([
+        'spotify' => ['an' => (bool)(setting('spotify_client_id') && setting('spotify_artist')), 'zeit' => meta_get('spotify_last_sync'), 'fehler' => $sync['spotify']['fehler'] ?? null],
+        'youtube' => ['an' => (bool)(setting('youtube_key') && setting('youtube_channel')), 'zeit' => meta_get('youtube_last_sync'), 'fehler' => $sync['youtube']['fehler'] ?? null],
+        'instagram' => ['an' => (bool)$ig, 'zeit' => meta_get('ig_last_sync'), 'fehler' => $sync['instagram']['fehler'] ?? null, 'user' => $ig['user'] ?? null],
+        'tiktok' => ['an' => (bool)$tt, 'zeit' => meta_get('tt_last_sync'), 'fehler' => $sync['tiktok']['fehler'] ?? null, 'user' => $tt['user'] ?? null],
+        'soundcloud' => ['an' => (bool)(setting('sc_client_id') && setting('sc_profil')), 'zeit' => meta_get('sc_last_sync'), 'fehler' => $sync['soundcloud']['fehler'] ?? null],
+        'ki' => ['an' => ki_aktiv()],
+        'mail_versand' => ['an' => (bool)setting('mail_from'), 'absender' => setting('mail_from')],
+        'postfaecher' => $pfs, 'kalender' => $kals,
+        'push' => ['an' => trim((string)setting('push_url')) !== '', 'art' => setting('push_art', 'ntfy'), 'themen' => array_values(array_filter(explode(',', (string)setting('push_themen', 'mail_wichtig,release,kalender,fehler')))), 'alle_themen' => PUSH_THEMEN, 'url' => $isAdmin ? setting('push_url') : null],
+        'autopilot' => ['link' => setting('autopilot_link', '1') !== '0', 'newsletter' => setting('autopilot_newsletter', '1') !== '0', 'lauf' => meta_get('ap_lauf')],
+        'cron' => ['lauf' => meta_get('cron_lauf'), 'url' => $isAdmin ? base_url() . '/cron.php?t=' . (oz_config()['cron_token'] ?? '') : null],
+        'website' => ['feed' => base_url() . '/feed.php', 'releases' => (int)q_val("SELECT COUNT(*) FROM {$TB('releases')} WHERE status <> 'verworfen' AND datum IS NOT NULL AND datum <= ? AND COALESCE(website,'auto') <> 'nein'", [$heute])],
+        'kalender_abo' => base_url() . '/cal.php?t=' . substr(hash_hmac('sha256', 'kalender', oz_config()['cron_token'] ?? ''), 0, 32),
+        'protokoll' => q_all("SELECT * FROM {$TB('protokoll')} ORDER BY id DESC LIMIT 40"),
+    ]);
+
+case 'push_test':
+    $needAdmin();
+    try { push_senden('✅ Ozee HQ ist verbunden', 'So sehen ab jetzt die Benachrichtigungen aus.', base_url() . '/#/verbindungen', ['url' => (string)$v('url'), 'art' => (string)$v('art') ?: 'ntfy']); }
+    catch (Throwable $e) { fail($e->getMessage()); }
+    out(['ok' => true]);
+
+case 'autopilot_jetzt':
+    out(['ok' => true, 'log' => autopilot()]);
+
+// ---------- Website (ozeemusic.com) ----------
+case 'website':
+    $feed = website_feed();
+    $rows = q_all("SELECT id, titel, artists, datum, art, status, cover_url, COALESCE(website, 'auto') AS website, (SELECT l.slug FROM {$TB('links')} l WHERE l.release_id = r.id LIMIT 1) AS link_slug FROM {$TB('releases')} r WHERE status <> 'verworfen' ORDER BY (datum IS NULL) DESC, datum DESC LIMIT 200");
+    out(['feed' => $feed, 'releases' => $rows, 'feed_url' => base_url() . '/feed.php', 'embed_url' => base_url() . '/assets/embed.js?v=' . OZ_VERSION]);
+
+case 'release_website':
+    $w = (string)$v('website');
+    if (!in_array($w, ['auto', 'ankuendigen', 'nein'], true)) fail('Ungültig');
+    q("UPDATE {$TB('releases')} SET website = ? WHERE id = ?", [$w, $int('id')]);
+    out(['ok' => true]);
+
 // ---------- Einstellungen & Team ----------
 case 'settings_get':
     $s = settings_all();
-    if (!$isAdmin) { unset($s['spotify_client_secret'], $s['youtube_key'], $s['anthropic_key'], $s['ig_app_secret'], $s['tt_client_secret'], $s['sc_client_secret']); }
+    if (!$isAdmin) { unset($s['push_url'], $s['spotify_client_secret'], $s['youtube_key'], $s['anthropic_key'], $s['ig_app_secret'], $s['tt_client_secret'], $s['sc_client_secret']); }
     else {
         // Geheimnisse nie im Klartext zurückschicken
         foreach (['spotify_client_secret', 'youtube_key', 'anthropic_key', 'ig_app_secret', 'tt_client_secret', 'sc_client_secret'] as $k) if (!empty($s[$k])) $s[$k] = '••••••••';
@@ -428,7 +683,7 @@ case 'settings_save':
         'dna_genre', 'dna_vibe', 'dna_referenzen', 'dna_zielgruppe', 'dna_usp', 'dna_themen', 'dna_ton', 'dna_labels', 'dna_stadt',
         'bio_kurz', 'bio_lang', 'booking_email', 'booking_name', 'epk_aktiv', 'epk_highlights', 'epk_video', 'brand', 'theme',
         'anthropic_key', 'ki_modell', 'mail_from', 'fan_reward', 'fan_reward_schwelle', 'fan_box_text',
-        'ig_app_id', 'ig_app_secret', 'tt_client_key', 'tt_client_secret', 'sc_client_id', 'sc_client_secret', 'sc_profil', 'posts_pro_woche', 'bericht_mail', 'link_instagram', 'link_tiktok', 'link_youtube', 'link_soundcloud', 'link_beatport', 'link_website'];
+        'ig_app_id', 'ig_app_secret', 'tt_client_key', 'tt_client_secret', 'sc_client_id', 'sc_client_secret', 'sc_profil', 'posts_pro_woche', 'bericht_mail', 'push_url', 'push_art', 'push_themen', 'autopilot_link', 'autopilot_newsletter', 'link_instagram', 'link_tiktok', 'link_youtube', 'link_soundcloud', 'link_beatport', 'link_website'];
     foreach ($felder as $k) {
         if (!array_key_exists($k, $in)) continue;
         $val = trim((string)$in[$k]);

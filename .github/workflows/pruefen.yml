@@ -37,7 +37,7 @@ jobs:
           curl -sf -X POST http://127.0.0.1:8080/install.php \
             -d "driver=sqlite&prefix=oz_&login=test&pass=testtest1&wartung=wartung123" | grep -q "Fertig eingerichtet"
           curl -sf -c /tmp/c -X POST "http://127.0.0.1:8080/api.php?a=login" -H 'Content-Type: application/json' -d '{"login":"test","pass":"testtest1"}' | grep -q '"ok":true'
-          for a in me dashboard releases_list posts_list ideas_list links_list fans_list bericht profil_score; do
+          for a in me dashboard releases_list posts_list ideas_list links_list fans_list bericht profil_score posteingang verbindungen website termine kalender_get; do
             curl -sf -b /tmp/c "http://127.0.0.1:8080/api.php?a=$a" | python3 -c "import sys,json; d=json.load(sys.stdin); assert 'fehler' not in d, d" || { echo "Fehler bei $a"; cat /tmp/server.log; exit 1; }
           done
           ! grep -E 'Fatal|Warning' /tmp/server.log

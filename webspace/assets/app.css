@@ -624,3 +624,76 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 6
   .suche-modal .modal { max-height: 100vh; height: 100vh; border-radius: 0 !important; animation: none; }
   .suche-kopf kbd { display: none; }
 }
+
+/* =================== 1.4: Posteingang, Verbindungen, Website =================== */
+.bad { color: var(--bad); }
+.navbadge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: 700 11px/20px var(--font); font-style: normal; text-align: center; }
+.tabbar a { position: relative; }
+.tabbar .navbadge { position: absolute; top: 2px; left: 54%; margin: 0; height: 17px; min-width: 17px; line-height: 17px; font-size: 10px; padding: 0 4px; }
+.ptools { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+.ptools .chips { flex: 1; min-width: 260px; }
+.ptools .chip-btn b { margin-left: 4px; opacity: .7; font-weight: 700; }
+.ptools-r { display: flex; gap: 8px; }
+.ptools-r input { width: 200px; }
+.mails { padding: 4px; }
+.mailz { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: start; padding: 12px; border-radius: 12px; color: var(--text); text-decoration: none !important; border-bottom: 1px solid var(--line); }
+.mailz:last-child { border-bottom: 0; }
+.mailz:hover { background: var(--panel2); }
+.mailz.neu .mvon b, .mailz.neu .mbetr { font-weight: 700; }
+.mailz.neu .mkat { box-shadow: 0 0 0 2px var(--accent); }
+.mailz.erledigt { opacity: .6; }
+.mkat { width: 36px; height: 36px; border-radius: 10px; background: var(--bg2); display: grid; place-items: center; font-size: 17px; }
+.mmitte { min-width: 0; }
+.mvon { display: flex; gap: 6px; align-items: center; font-size: 14px; }
+.mvon b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mbetr { font-size: 14px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mvor { font-size: 12.5px; color: var(--muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mvor em { color: var(--accent); font-style: normal; }
+.mrechts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.mrechts .iconbtn { opacity: 0; transition: opacity .15s; }
+.mailz:hover .iconbtn { opacity: 1; }
+.mkopf { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.mkopf .grow { flex: 1; min-width: 200px; }
+.mkopf select { width: auto; }
+.maktionen { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+.mtext { white-space: pre-wrap; word-wrap: break-word; font-size: 14.5px; line-height: 1.6; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 16px; max-height: 55vh; overflow: auto; }
+.mzitat { margin-top: 8px; }
+.mzitat summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.mzitat .mtext { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.entwurf { display: grid; gap: 8px; margin-bottom: 12px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; }
+.entwurf textarea { font-size: 14px; }
+.vstat { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.vstat.ok { color: var(--good); }
+.vstat.bad { color: var(--bad); cursor: help; }
+.vtext { font-size: 13.5px; }
+.vh3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 4px 0 4px; }
+.inline { display: flex; gap: 8px; }
+.inline input { flex: 1; }
+.checks { display: grid; gap: 4px; margin: 4px 0 8px; }
+.note.warnung { background: color-mix(in srgb, var(--warn) 9%, transparent); border-color: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--text); }
+.protokoll { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; }
+.protokoll li { display: grid; grid-template-columns: 92px 22px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.protokoll li span { color: var(--muted); font-size: 12px; }
+.termine { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.termin { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: baseline; padding: 10px 12px; border-radius: 10px; background: var(--bg2); font-size: 13.5px; }
+.termin span { color: var(--muted); font-size: 12px; }
+.termin small { display: block; color: var(--muted); font-size: 12px; }
+.leerkarte { text-align: center; padding: 36px 24px; max-width: 640px; margin: 20px auto; }
+.leerkarte p { max-width: 520px; margin: 8px auto 18px; }
+.schritte { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 8px; font-size: 14px; }
+.kpi-mini { font-size: 14px; line-height: 1.9; }
+.kpi-mini b { font: 700 18px var(--head); color: var(--accent); margin-right: 4px; }
+.wblock { margin-bottom: 16px; }
+.wcode { display: block; font: 12.5px ui-monospace, monospace; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 4px 0 12px; color: var(--muted); overflow-x: auto; white-space: nowrap; }
+.wvorschau { padding: 22px; border-radius: 14px; background: #08090c; border: 1px solid var(--line); color: #f2f4f8; font-family: var(--font); }
+.mini-cover { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--panel2); flex: none; display: block; }
+.mmehr { display: block; margin-top: 8px; font-size: 13px; }
+@media (max-width: 900px) {
+  .ptools-r { width: 100%; } .ptools-r input { flex: 1; width: auto; }
+  .mrechts .iconbtn { opacity: 1; }
+  .mailz { grid-template-columns: 32px 1fr auto; gap: 10px; padding: 10px 6px; }
+  .mailmodal .modal { max-height: 100vh; }
+  .protokoll li { grid-template-columns: 74px 20px 1fr; }
+}
+.list li select[data-web] { width: auto; flex: none; max-width: 210px; }
+.list li .grow { min-width: 0; }

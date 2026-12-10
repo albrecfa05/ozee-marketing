@@ -16,7 +16,7 @@ function meineTabs() {
   const t = prefs().tabs;
   return Array.isArray(t) && t.length ? t.filter(k => k === 'm' || NAV.some(n => n[0] === k)).slice(0, 4) : TABS;
 }
-const KURZNAMEN = { bericht: 'Bericht', dashboard: 'Start', m: 'Ansichten', content: 'Plan', assistent: 'KI', releases: 'Releases', vorlagen: 'Formate', ideen: 'Ideen', playlists: 'Playlists', kanaele: 'Kanäle', zahlen: 'Zahlen', links: 'Links', fans: 'Fans', downloads: 'Downloads', brand: 'Branding', epk: 'Presse', kontakte: 'Kontakte', events: 'Gigs', einnahmen: 'Geld', score: 'Score', einstellungen: 'Setup' };
+const KURZNAMEN = { posteingang: 'Post', verbindungen: 'Verbind.', website: 'Website', bericht: 'Bericht', dashboard: 'Start', m: 'Ansichten', content: 'Plan', assistent: 'KI', releases: 'Releases', vorlagen: 'Formate', ideen: 'Ideen', playlists: 'Playlists', kanaele: 'Kanäle', zahlen: 'Zahlen', links: 'Links', fans: 'Fans', downloads: 'Downloads', brand: 'Branding', epk: 'Presse', kontakte: 'Kontakte', events: 'Gigs', einnahmen: 'Geld', score: 'Score', einstellungen: 'Setup' };
 function tabName(k) { return KURZNAMEN[k] || (NAV.find(n => n[0] === k) || [k, k])[1]; }
 
 // Navigation um „Meine Ansichten“ ergänzen
@@ -116,6 +116,11 @@ const WIDGETS = {
     el.innerHTML = `<form class="mquick"><input placeholder="Idee in einem Satz …" maxlength="190"><button class="btn primary sm">Rein</button></form>`;
     $('form', el).onsubmit = async e => { e.preventDefault(); const i = $('input', el); if (!i.value.trim()) return; await api('idea_save', { titel: i.value.trim(), wirkung: 3, aufwand: 3, person: ME.user.name }); i.value = ''; toast('💡 Im Ideen-Pool'); };
   } },
+  posteingang: { emoji: '📥', name: 'Posteingang', info: 'Wichtige neue Mails aus euren Postfächern', render(el, D) {
+    const w = D.mails_wichtig || [], n = (D.posteingang || []).reduce((a, x) => a + +x.n, 0);
+    el.innerHTML = w.length ? `<div class="mlist">${w.map(x => `<a class="mrow" href="#/posteingang/${x.id}"><span class="date-chip">${(MAIL_KAT[x.kategorie] || ['✉️'])[0]}</span><div class="grow"><b>${esc(x.von_name || x.von)}</b><small>${esc(x.betreff)}</small></div></a>`).join('')}</div>${n > w.length ? `<a class="mmehr" href="#/posteingang">${n} neue insgesamt →</a>` : ''}`
+      : `<p class="mleer">${n ? `${n} neue Mail${n > 1 ? 's' : ''}, nichts Dringendes. <a href="#/posteingang">Ansehen</a>` : ME.hat_postfach ? 'Nichts Neues im Postfach 👍' : 'Noch kein Postfach verbunden. <a href="#/verbindungen">Verbinden</a>'}</p>`;
+  } },
   serie: { emoji: '🔥', name: 'Posting-Serie', info: 'Wochen in Folge mit erreichtem Posting-Ziel', render(el, D) {
     el.innerHTML = serieKarte(D.serie, true) || '<p class="mleer">Noch keine Daten.</p>';
   } },
@@ -152,7 +157,7 @@ const WIDGETS = {
 };
 
 const VORLAGEN_ANSICHTEN = {
-  heute: { name: 'Heute', emoji: '☀️', widgets: ['vorschlaege', 'serie', 'heute', 'aufgaben', 'schnell'] },
+  heute: { name: 'Heute', emoji: '☀️', widgets: ['vorschlaege', 'posteingang', 'serie', 'heute', 'aufgaben', 'schnell'] },
   release: { name: 'Release', emoji: '🚀', widgets: ['release', 'aufgaben', 'links', 'followups'] },
   studio: { name: 'Studio', emoji: '🎛', widgets: ['hook', 'idee', 'ideen', { typ: 'schnell', cfg: { aktionen: ['post', 'skript', 'wuerfel', 'woche', 'caption', 'story'] } }] },
   zahlen: { name: 'Zahlen', emoji: '📈', widgets: ['kpis', 'serie', 'wachstum', 'links', 'fans', 'einnahmen', 'score'] },

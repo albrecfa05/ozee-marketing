@@ -1,7 +1,7 @@
 <?php
 // Ozee Marketing-Plattform – Kern (Datenbank, Einstellungen, Sitzung, Migrationen)
 // Die Versionsnummer setzt `python release.py X.Y` – nicht von Hand ändern.
-define('OZ_VERSION', '1.3');
+define('OZ_VERSION', '1.4');
 define('OZ_ROOT', dirname(__DIR__));
 
 date_default_timezone_set('Europe/Berlin');
@@ -170,6 +170,19 @@ function oz_migrations(): array {
             // Smart Links: woher kommen Aufrufe und Klicks? (TikTok-Bio, Insta-Story, Newsletter …)
             "CREATE TABLE IF NOT EXISTS {$T('quellen')} (link_id INT NOT NULL, quelle VARCHAR(24) NOT NULL, datum DATE NOT NULL, aufrufe INT NOT NULL DEFAULT 0, klicks INT NOT NULL DEFAULT 0, PRIMARY KEY (link_id, quelle, datum))$E",
         ],
+        5 => [
+            // Posteingang (IMAP), importierte Kalendertermine, Protokoll der Automatik
+            "CREATE TABLE IF NOT EXISTS {$T('mails')} (id $PK, konto VARCHAR(16) NOT NULL, uid BIGINT NOT NULL DEFAULT 0, message_id VARCHAR(250), von VARCHAR(190), von_name VARCHAR(190), antwort_an VARCHAR(190), an VARCHAR(190), betreff VARCHAR(250), datum DATETIME, text MEDIUMTEXT, kategorie VARCHAR(16) NOT NULL DEFAULT 'sonstiges', status VARCHAR(12) NOT NULL DEFAULT 'neu', kontakt_id INT, bezug VARCHAR(40), hinweis VARCHAR(300), anhaenge INT NOT NULL DEFAULT 0, created DATETIME)$E",
+            "CREATE INDEX {$T('mails')}_msgid ON {$T('mails')} (message_id)",
+            "CREATE INDEX {$T('mails')}_status ON {$T('mails')} (status, datum)",
+            "CREATE TABLE IF NOT EXISTS {$T('termine')} (id $PK, quelle VARCHAR(16) NOT NULL, uid VARCHAR(190), start DATETIME NOT NULL, ende DATETIME, ganztags INT NOT NULL DEFAULT 0, titel VARCHAR(250), ort VARCHAR(250), beschreibung TEXT)$E",
+            "CREATE INDEX {$T('termine')}_start ON {$T('termine')} (start)",
+            "CREATE TABLE IF NOT EXISTS {$T('protokoll')} (id $PK, zeit DATETIME NOT NULL, thema VARCHAR(24), text VARCHAR(500), link VARCHAR(255))$E",
+            // Releases auf der Website: auto (ab Release-Tag), ankuendigen (schon vorher mit Pre-Save), nein
+            "ALTER TABLE {$T('releases')} ADD COLUMN website VARCHAR(12) NOT NULL DEFAULT 'auto'",
+            // Auftritte aus einem importierten Kalender
+            "ALTER TABLE {$T('events')} ADD COLUMN kal_uid VARCHAR(250)",
+        ],
     ];
 }
 
@@ -187,6 +200,7 @@ function oz_migrate(): int {
             catch (PDOException $e) {
                 // Spalte gibt es schon (z. B. abgebrochenes Update) → weiter
                 if (stripos($sql, 'ADD COLUMN') !== false && preg_match('/duplicate column/i', $e->getMessage())) continue;
+                if (stripos($sql, 'CREATE INDEX') === 0 && preg_match('/already exists|duplicate key name/i', $e->getMessage())) continue;
                 throw $e;
             }
         }

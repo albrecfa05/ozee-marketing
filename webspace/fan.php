@@ -3,6 +3,7 @@
 require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/public.php';
 require __DIR__ . '/lib/mail.php';
+require __DIR__ . '/lib/verbindungen.php';
 if (!oz_installed()) { http_response_code(503); exit('Noch nicht eingerichtet.'); }
 oz_migrate();
 $k = setting('kuenstler', 'Ozee');
@@ -26,6 +27,8 @@ if (!empty($_GET['c'])) {
     if (!$fan) nicht_gefunden();
     if (!(int)$fan['bestaetigt']) {
         q("UPDATE {$T('fans')} SET bestaetigt = 1, abgemeldet = 0, ref_code = COALESCE(ref_code, ?) WHERE id = ?", [fan_ref_code(), $fan['id']]);
+        $zahl = (int)q_val("SELECT COUNT(*) FROM {$T('fans')} WHERE bestaetigt = 1 AND abgemeldet = 0");
+        benachrichtigen('fan', '💌 Neuer Fan: ' . ($fan['name'] ?: $fan['email']), 'Jetzt ' . $zahl . ' bestätigte Fans' . ($fan['quelle'] ? ' · über ' . $fan['quelle'] : ''), base_url() . '/#/fans');
         // Empfehlung gutschreiben – ggf. Belohnung verschicken
         if ($fan['ref_von']) {
             q("UPDATE {$T('fans')} SET ref_anmeldungen = ref_anmeldungen + 1 WHERE id = ?", [$fan['ref_von']]);

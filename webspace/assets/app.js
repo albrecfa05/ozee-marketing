@@ -81,16 +81,21 @@ const IC = {
   qr: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"/>',
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4zM22 2 11 13"/>',
+  posteingang: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>',
+  verbindungen: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>',
+  website: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
 };
 const icon = (n, cls = '') => `<svg class="${cls}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[n] || ''}</svg>`;
 
 const NAV_GRUPPEN = [
-  ['', [['dashboard', 'Übersicht'], ['bericht', 'Wochenbericht'], ['assistent', 'KI-Assistent']]],
+  ['', [['dashboard', 'Übersicht'], ['posteingang', 'Posteingang'], ['bericht', 'Wochenbericht'], ['assistent', 'KI-Assistent']]],
   ['Content', [['content', 'Content-Plan'], ['vorlagen', 'Formate & Vorlagen'], ['ideen', 'Ideen']]],
   ['Musik', [['releases', 'Releases'], ['playlists', 'Playlist-Register']]],
   ['Wachstum', [['kanaele', 'Insta, TikTok & SoundCloud'], ['zahlen', 'Zahlen'], ['links', 'Smart Links'], ['fans', 'Fans & Newsletter'], ['downloads', 'Downloads']]],
-  ['Marke & Business', [['brand', 'Branding-Studio'], ['epk', 'Presse-Kit & Website'], ['kontakte', 'Kontakte & Collabs'], ['events', 'Auftritte'], ['einnahmen', 'Einnahmen'], ['score', 'Profil-Score']]],
-  ['', [['einstellungen', 'Einstellungen']]],
+  ['Marke & Business', [['brand', 'Branding-Studio'], ['epk', 'Presse-Kit & EPK'], ['website', 'Website-Baustein'], ['kontakte', 'Kontakte & Collabs'], ['events', 'Auftritte'], ['einnahmen', 'Einnahmen'], ['score', 'Profil-Score']]],
+  ['', [['verbindungen', 'Verbindungen'], ['einstellungen', 'Einstellungen']]],
 ];
 const NAV = NAV_GRUPPEN.flatMap(g => g[1]);
 const TABS = ['dashboard', 'content', 'assistent', 'releases'];
@@ -453,14 +458,15 @@ VIEWS.zahlen = async view => {
 function releaseForm(r = {}, after) {
   formModal({
     title: r.id ? 'Release bearbeiten' : 'Neuer Release',
-    values: { status: 'geplant', typ: 'single', art: 'eigen', checkliste: 1, artists: ME.kuenstler, ...r },
+    values: { status: 'geplant', typ: 'single', art: 'eigen', website: 'auto', checkliste: 1, artists: ME.kuenstler, ...r },
     fields: [
       { k: 'titel', label: 'Titel', req: true },
       { k: 'artists', label: 'Artists', half: true }, { k: 'label', label: 'Label', half: true, type: 'list', opts: ['Revealed Recordings', 'Interplay Records', 'Stardust Records', 'Eigenrelease'] },
       { k: 'datum', label: 'Release-Datum', type: 'date', half: true, third: true },
       { k: 'typ', label: 'Typ', type: 'select', opts: { single: 'Single', ep: 'EP', album: 'Album', remix: 'Remix', 'feature/remix': 'Feature/Remix' }, half: true, third: true },
       { k: 'status', label: 'Status', type: 'select', opts: REL_STATUS, half: true, third: true },
-      { k: 'art', label: 'Art', type: 'select', opts: { eigen: 'Eigener Release (Single, EP, Album)', erscheint_in: 'Erscheint in – Feature, Remix für andere, Compilation' } },
+      { k: 'art', label: 'Art', type: 'select', opts: { eigen: 'Eigener Release (Single, EP, Album)', erscheint_in: 'Erscheint in – Feature, Remix für andere, Compilation' }, half: true },
+      { k: 'website', label: 'Auf ozeemusic.com', type: 'select', opts: { auto: 'Ab Release-Tag zeigen', ankuendigen: 'Schon vorher ankündigen (Pre-Save)', nein: 'Nicht zeigen' }, half: true },
       { k: 'cover_url', label: 'Cover-Bild (Link)', type: 'url', ph: 'https://…', help: 'Wird nach dem Release automatisch von Spotify übernommen.' },
       { k: 'spotify_url', label: 'Spotify-Link', type: 'url', ph: 'https://open.spotify.com/…', half: true },
       { k: 'soundcloud_url', label: 'SoundCloud-Link', type: 'url', ph: 'https://soundcloud.com/…', half: true },

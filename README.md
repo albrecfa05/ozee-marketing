@@ -24,6 +24,15 @@ webspace/          das, was auf den Server kommt
   lib/             Logik (Datenbank & Migrationen, Sync, Playlists, Social, KI, Mail)
 ```
 
+## Verbindungen (ab 1.4)
+
+| Datei | Zweck |
+|---|---|
+| `webspace/lib/verbindungen.php` | IMAP-Client (ohne PHP-imap-Erweiterung), MIME-Parser, Mail-Sortierung, iCal-Import, Benachrichtigungen, Autopilot, Website-Feed |
+| `webspace/feed.php` | öffentlicher JSON-Feed (CORS offen) für ozeemusic.com |
+| `webspace/assets/embed.js` | Website-Baustein: `<div data-ozee="neuester|releases|auftritte">` |
+| `webspace/assets/app4.js` | Oberfläche: Posteingang, Verbindungen, Website-Baustein |
+
 ## Neue Version
 
 ```bash

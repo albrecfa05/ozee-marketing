@@ -1,5 +1,5 @@
 <?php
-// Kalender-Abo (ICS): Content-Plan, Releases und Release-Aufgaben – z. B. in Google Kalender oder auf dem Handy abonnieren.
+// Kalender-Abo (ICS): Content-Plan, Releases, Release-Aufgaben und Auftritte – z. B. in Google Kalender oder auf dem Handy abonnieren.
 require __DIR__ . '/lib/core.php';
 if (!oz_installed()) { http_response_code(503); exit; }
 $soll = substr(hash_hmac('sha256', 'kalender', oz_config()['cron_token'] ?? ''), 0, 32);
@@ -23,6 +23,10 @@ foreach (q_all('SELECT * FROM ' . t('releases') . ' WHERE datum >= ?', [$seit]) 
 }
 foreach (q_all('SELECT * FROM ' . t('posts') . ' WHERE datum >= ?', [$seit]) as $p) {
     $add('post' . $p['id'], $p['datum'], '📱 ' . ($p['plattform'] ? ucfirst($p['plattform']) . ': ' : '') . $p['titel'], trim(($p['person'] ? 'Zuständig: ' . $p['person'] . "\n" : '') . 'Status: ' . $p['status'] . "\n" . ($p['hook'] ?? '')));
+}
+// Auftritte (ohne die, die ohnehin aus einem importierten Kalender stammen)
+foreach (q_all('SELECT * FROM ' . t('events') . ' WHERE datum >= ? AND kal_uid IS NULL', [$seit]) as $e) {
+    $add('gig' . $e['id'], $e['datum'], '🎧 ' . $e['titel'] . ($e['zeit'] ? ' (' . $e['zeit'] . ')' : ''), trim(implode(', ', array_filter([$e['ort'], $e['stadt']])) . "\n" . ($e['notiz'] ?? '')));
 }
 header('Content-Type: text/calendar; charset=utf-8');
 header('Content-Disposition: inline; filename="ozee-plan.ics"');

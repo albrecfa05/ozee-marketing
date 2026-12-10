@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.4 – 10.12.2026
+- **Posteingang:** Postfächer per IMAP verbinden (Gmail mit App-Passwort, Hostinger-Postfächer wie info@ozeemusic.com). Mails werden automatisch sortiert (Booking, Labels & Demos, Kuratoren, Collabs, Presse, Fans, Plattformen, Newsletter, Promo-Spam), bekannte Kontakte erkannt, Antworten auf Playlist-Pitches dem Pitch zugeordnet (inkl. „klingt nach Zusage/Absage“). Aus einer Mail: Auftritt anlegen (Datum wird im Text gefunden), Kontakt speichern, Pitch-Status setzen, Antwort entwerfen (KI oder Prompt für Claude). Nur lesend – im Postfach ändert sich nichts.
+- **Website-Baustein für ozeemusic.com:** öffentlicher Feed + Script. Neuester Release (mit Countdown/Pre-Save), Release-Raster und Auftritte erscheinen automatisch auf der Website; Klicks laufen über die Smart Links (Quelle „Website“). Pro Release einstellbar: ab Release-Tag / vorher ankündigen / nicht zeigen. „Anleitung für Claude“ zum einmaligen Einbauen.
+- **Google Kalender in beide Richtungen:** Kalender per geheimer iCal-Adresse importieren (Termine auf der Übersicht, Wiederholungen werden aufgelöst). Ein Gig-Kalender wird automatisch zu „Auftritte“ – und damit Website, Bio-Seite und EPK. Kalender-Abo enthält jetzt auch Auftritte; Knopf „In Google Kalender abonnieren“.
+- **Benachrichtigungen:** Push aufs Handy (ntfy), Discord oder Webhook (Make/Zapier) bei wichtigen Mails, Release-Tag, neuen Gigs, neuen Fans, fälligen Follow-ups und Verbindungsfehlern.
+- **Release-Autopilot:** am Release-Tag Status setzen, Smart Link von Pre-Save auf Spotify umstellen (auch nachträglich, sobald Spotify den Link liefert), Newsletter-Entwurf „Out now“ anlegen, Team benachrichtigen; 7 Tage vorher Erinnerung.
+- **Neue Seite „Verbindungen“:** alle Anbindungen mit Status, Cron-Anleitung (jetzt stündlich empfohlen) und Protokoll „Was lief automatisch?“.
+- Cron: jede Stunde Postfächer, Kalender, Autopilot; Plattform-Abgleich alle 6 Stunden.
+
 ## 1.3 – 10.12.2026
 - Wochenbericht: Posts, Views, Zahlen mit Veränderung, Smart-Link-Klicks, Quellen, neue Fans, Pitches, DJ-Supports und „Fokus diese Woche“; als Text kopieren oder per Mail – auf Wunsch automatisch jeden Montag
 - Posting-Serie: Wochen in Folge mit erreichtem Wochenziel (einstellbar), mit Verlauf der letzten 12 Wochen – auf der Übersicht und als Handy-Baustein

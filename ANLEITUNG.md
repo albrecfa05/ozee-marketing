@@ -30,6 +30,31 @@ läuft auf dem Hostinger-Webspace wie die Wunschbox.
 - Abgleich läuft automatisch, sobald die Übersicht 12 Stunden nicht geöffnet war.
   Für jeden Morgen: hPanel → Erweitert → **Cron-Jobs** → den Befehl aus Einstellungen → „Täglicher Abgleich“.
 
+## Verbindungen & Automatik (ab 1.4)
+Alles unter **Verbindungen** im Menü.
+
+**Cron-Job (wichtig, einmalig):** hPanel → Erweitert → Cron-Jobs → „Benutzerdefiniert“ → stündlich → den Befehl von der Seite „Verbindungen“ einfügen. Dann laufen Mails, Kalender und Autopilot auch, wenn niemand das HQ offen hat.
+
+**Postfächer → Posteingang**
+- *Gmail (ozeemusic.contact@gmail.com):* Google braucht ein **App-Passwort**: myaccount.google.com → Sicherheit → Bestätigung in zwei Schritten an → myaccount.google.com/apppasswords → „Ozee HQ“ → die 16 Zeichen beim Postfach eintragen.
+- *Hostinger (info@ozeemusic.com):* normales Postfach-Passwort, Server imap.hostinger.com:993 wird automatisch gesetzt.
+- Das HQ liest nur – im Postfach bleibt alles ungelesen/unverändert. Passwörter liegen verschlüsselt in der Datenbank.
+- Sortierung lernt mit: Kategorie einer Mail ändern → „immer für diesen Absender“.
+- Kuratoren-Antworten auf Pitches werden erkannt (Mail-Adresse muss beim Playlist-Kontakt stehen) → „In der Playlist“ / „Abgesagt“ mit einem Klick.
+
+**Website ozeemusic.com (Website-Baustein)**
+- Einmalig: Seite „Website-Baustein“ → „Anleitung für Claude kopieren“ → im Website-Chat einfügen → wie gewohnt ein letztes Mal hochladen.
+- Danach: Release im HQ anlegen (oder Spotify findet ihn) → steht automatisch auf der Website. Pro Release: ab Release-Tag / vorher ankündigen (Countdown + Pre-Save) / nicht zeigen.
+- Auftritte kommen aus „Auftritte“ bzw. direkt aus dem Google-Gig-Kalender.
+
+**Google Kalender**
+- Google → HQ: Kalender-Einstellungen → „Geheime Adresse im iCal-Format“ kopieren → Verbindungen → Kalender. Als „Gig-Kalender“ wird jeder Termin ein Auftritt (Website, Bio, EPK).
+- HQ → Google: Knopf „In Google Kalender abonnieren“ (Releases, Aufgaben, Posts, Auftritte).
+
+**Benachrichtigungen:** App „ntfy“ aufs Handy, unter Verbindungen „Neu erzeugen“ → Thema in der App abonnieren → Test senden. Alternativ Discord-Webhook oder Make/Zapier.
+
+**Autopilot am Release-Tag:** Status „Veröffentlicht“, Smart Link Pre-Save → Spotify, Newsletter-Entwurf (wird nicht automatisch verschickt), Push ans Team. 7 Tage vorher: Erinnerung.
+
 ## Was wo ist (Version 1.3)
 **Suchen** – `Strg`+`K` (Mac: `⌘K`) oder `/` öffnet überall die Suche über Releases, Posts, Ideen, Kontakte, Playlists, Links, Auftritte und Fans. Pfeiltasten + Enter.
 
