@@ -27,8 +27,8 @@ läuft auf dem Hostinger-Webspace wie die Wunschbox.
     Monatliche Hörer, Follower und Streams kommen aus Spotify for Artists → **Zahlen** (einmal pro Woche).
 - **YouTube:** Google Cloud Console → Projekt → „YouTube Data API v3“ aktivieren → API-Schlüssel.
   Abos, Aufrufe und Videoanzahl kommen dann automatisch.
-- Abgleich läuft automatisch, sobald die Übersicht 12 Stunden nicht geöffnet war.
-  Für jeden Morgen: hPanel → Erweitert → **Cron-Jobs** → den Befehl aus Einstellungen → „Täglicher Abgleich“.
+- Ohne Cron gleicht die Übersicht ab, wenn sie 12 Stunden nicht geöffnet war. Mit dem stündlichen Cron-Job
+  (Befehl unter **Verbindungen**) laufen Plattformen alle 6 Stunden, Mails/Kalender/Autopilot jede Stunde.
 
 ## Verbindungen & Automatik (ab 1.4)
 Alles unter **Verbindungen** im Menü.
@@ -55,12 +55,12 @@ Alles unter **Verbindungen** im Menü.
 
 **Autopilot am Release-Tag:** Status „Veröffentlicht“, Smart Link Pre-Save → Spotify, Newsletter-Entwurf (wird nicht automatisch verschickt), Push ans Team. 7 Tage vorher: Erinnerung.
 
-## Was wo ist (Version 1.3)
+## Was wo ist
 **Suchen** – `Strg`+`K` (Mac: `⌘K`) oder `/` öffnet überall die Suche über Releases, Posts, Ideen, Kontakte, Playlists, Links, Auftritte und Fans. Pfeiltasten + Enter.
 
-**Übersicht** – Posting-Serie (🔥 Wochen in Folge mit erreichtem Wochenziel), Vorschläge für heute (was ansteht, was fehlt), Profil-Score, Säulen-Mix, Kennzahlen, Wachstum, nächster Release, Follow-ups.
+**Übersicht** – wichtige Mails, Termine der Woche, Posting-Serie (🔥 Wochen in Folge mit erreichtem Wochenziel), Vorschläge für heute (was ansteht, was fehlt), Profil-Score, Säulen-Mix, Kennzahlen, Wachstum, nächster Release, Follow-ups.
 
-**Wochenbericht** – Rückblick pro Woche: Posts mit Views, Zahlen mit Veränderung, Smart-Link-Klicks und woher sie kamen, neue Fans, Pitches, DJ-Supports und „Fokus diese Woche“. Als Text kopieren (z. B. für die Gruppe mit Zack) oder per Mail. Unten rechts Wochenziel und Mail-Adresse einstellen – dann kommt der Bericht jeden Montag automatisch (braucht den täglichen Cron-Job).
+**Wochenbericht** – Rückblick pro Woche: Posts mit Views, Zahlen mit Veränderung, Smart-Link-Klicks und woher sie kamen, neue Fans, Pitches, DJ-Supports und „Fokus diese Woche“. Als Text kopieren (z. B. für die Gruppe mit Zack) oder per Mail. Unten rechts Wochenziel und Mail-Adresse einstellen – dann kommt der Bericht jeden Montag automatisch (braucht den Cron-Job).
 
 **Smart Links mit Quelle** – „Kopieren“ fragt, wofür der Link ist (TikTok-Bio, Story, Newsletter …) und hängt eine Kennung wie `?q=tt` an. In der Statistik eines Links steht dann „Woher kommen die Leute?“. Ohne Kennung wird erkannt, von welcher Seite jemand kam.
 
