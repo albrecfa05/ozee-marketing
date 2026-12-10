@@ -1,0 +1,12 @@
+# Lokale Einstellungen & Daten – gehören nie ins Repository
+webspace/config.local.php
+webspace/_wartung*/
+*.sqlite
+# Gebaute Pakete
+dist/
+# Editor/System
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+__pycache__/
