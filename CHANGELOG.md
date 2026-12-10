@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.3 – 10.12.2026
+- Wochenbericht: Posts, Views, Zahlen mit Veränderung, Smart-Link-Klicks, Quellen, neue Fans, Pitches, DJ-Supports und „Fokus diese Woche“; als Text kopieren oder per Mail – auf Wunsch automatisch jeden Montag
+- Posting-Serie: Wochen in Folge mit erreichtem Wochenziel (einstellbar), mit Verlauf der letzten 12 Wochen – auf der Übersicht und als Handy-Baustein
+- Smart Links mit Quelle: beim Kopieren TikTok-Bio, Instagram-Story, Newsletter … wählen; die Statistik zeigt, welcher Kanal Aufrufe und Klicks bringt (ohne Kennung wird der Referrer ausgewertet)
+- Globale Suche über Releases, Posts, Ideen, Kontakte, Playlists, Links, Auftritte und Fans – Strg+K, „/“ oder Suchfeld in der Seitenleiste
+- Sicherungen enthalten jetzt auch die Datenbank; in admin.php „Daten zurück“, Datenbank herunterladen und aus Datei wiederherstellen
+- Projekt liegt auf GitHub; automatische Prüfung (PHP/JS-Syntax, Probe-Installation) und Update-Paket als Release bei Tags
+
 ## 1.2 – 15.10.2026
 - Mobile Ansichten: eigene Startseiten aus 19 Bausteinen (Heute dran, Vorschläge, Aufgaben, Countdown, Kennzahlen, Schnellzugriff, Hook des Tages, Notizzettel …), frei zusammenstellbar, sortierbar, einstellbar; Vorlagen „Heute“, „Release“, „Studio“, „Zahlen“, „Gig“, „Woche“; Wischen zwischen Ansichten
 - Leiste unten frei belegbar, Plus-Knopf für Schnell-Aktionen (Post, Idee, Fan eintragen, DJ-Support, Einnahme …), Fenster als Bottom-Sheets

@@ -30,8 +30,14 @@ läuft auf dem Hostinger-Webspace wie die Wunschbox.
 - Abgleich läuft automatisch, sobald die Übersicht 12 Stunden nicht geöffnet war.
   Für jeden Morgen: hPanel → Erweitert → **Cron-Jobs** → den Befehl aus Einstellungen → „Täglicher Abgleich“.
 
-## Was wo ist (Version 1.1)
-**Übersicht** – Vorschläge für heute (was ansteht, was fehlt), Profil-Score, Säulen-Mix, Kennzahlen, Wachstum, nächster Release, Follow-ups.
+## Was wo ist (Version 1.3)
+**Suchen** – `Strg`+`K` (Mac: `⌘K`) oder `/` öffnet überall die Suche über Releases, Posts, Ideen, Kontakte, Playlists, Links, Auftritte und Fans. Pfeiltasten + Enter.
+
+**Übersicht** – Posting-Serie (🔥 Wochen in Folge mit erreichtem Wochenziel), Vorschläge für heute (was ansteht, was fehlt), Profil-Score, Säulen-Mix, Kennzahlen, Wachstum, nächster Release, Follow-ups.
+
+**Wochenbericht** – Rückblick pro Woche: Posts mit Views, Zahlen mit Veränderung, Smart-Link-Klicks und woher sie kamen, neue Fans, Pitches, DJ-Supports und „Fokus diese Woche“. Als Text kopieren (z. B. für die Gruppe mit Zack) oder per Mail. Unten rechts Wochenziel und Mail-Adresse einstellen – dann kommt der Bericht jeden Montag automatisch (braucht den täglichen Cron-Job).
+
+**Smart Links mit Quelle** – „Kopieren“ fragt, wofür der Link ist (TikTok-Bio, Story, Newsletter …) und hängt eine Kennung wie `?q=tt` an. In der Statistik eines Links steht dann „Woher kommen die Leute?“. Ohne Kennung wird erkannt, von welcher Seite jemand kam.
 
 **KI-Assistent** – Captions, Hashtags, Content-Ideen, Reel-/TikTok-Skripte, Release-Marketing, 30-Tage-Plan, Bio, Newsletter.
 - Läuft sofort und kostenlos über eingebaute Vorlagen.
@@ -102,7 +108,8 @@ läuft auf dem Hostinger-Webspace wie die Wunschbox.
    - `config.local.php`, hochgeladene Downloads und die Datenbank werden nie angefasst.
    - Pakete mit unsicheren Pfaden oder fremdem Inhalt werden abgelehnt.
 3. Cockpit neu laden → die Datenbank passt sich selbst an.
-4. **Rücksprung:** admin.php → Frühere Versionen → Zurückspringen. admin.php selbst bleibt dabei immer neu.
+4. **Rücksprung:** admin.php → Frühere Versionen → **Programm zurück**. admin.php selbst bleibt dabei immer neu.
+5. **Daten sichern (ab 1.3):** Jede Sicherung enthält auch die Datenbank. **Daten zurück** stellt den Datenstand dieser Sicherung wieder her (vorher wird der aktuelle Stand gesichert). Unter **Datenbank** kannst du sie zusätzlich als Datei herunterladen und daraus wiederherstellen – ab und zu runterladen schadet nie.
 
 Faustregel: nicht direkt vor einem Release-Tag updaten.
 

@@ -7,6 +7,7 @@ require __DIR__ . '/lib/social.php';
 require __DIR__ . '/lib/ki.php';
 require __DIR__ . '/lib/mail.php';
 require __DIR__ . '/lib/insights.php';
+require __DIR__ . '/lib/bericht.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -59,18 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['csrf'], $_S
 $isAdmin = $me['rolle'] === 'admin';
 $needAdmin = function () use ($isAdmin) { if (!$isAdmin) fail('Nur für Admins.', 403); };
 
-$KENNZAHLEN = [
-    ['spotify', 'hoerer', 'Spotify', 'Monatliche Hörer'],
-    ['spotify', 'follower', 'Spotify', 'Follower'],
-    ['spotify', 'streams28', 'Spotify', 'Streams (28 Tage)'],
-    ['youtube', 'abonnenten', 'YouTube', 'Abonnenten'],
-    ['youtube', 'aufrufe', 'YouTube', 'Aufrufe gesamt'],
-    ['instagram', 'follower', 'Instagram', 'Follower'],
-    ['tiktok', 'follower', 'TikTok', 'Follower'],
-    ['tiktok', 'likes', 'TikTok', 'Likes gesamt'],
-    ['soundcloud', 'follower', 'SoundCloud', 'Follower'],
-    ['soundcloud', 'plays', 'SoundCloud', 'Plays gesamt'],
-];
+$KENNZAHLEN = kennzahlen_liste();
 
 $heute = date('Y-m-d');
 $TB = fn($n) => t($n);
@@ -162,6 +152,7 @@ case 'dashboard':
         'zeiten' => beste_zeiten(),
         'score' => profil_score()['score'],
         'events' => q_all("SELECT * FROM {$TB('events')} WHERE datum >= ? ORDER BY datum LIMIT 3", [$heute]),
+        'serie' => posting_serie(),
         'einnahmen30' => (float)q_val("SELECT COALESCE(SUM(betrag),0) FROM {$TB('revenue')} WHERE datum >= ?", [date('Y-m-d', strtotime('-30 days'))]),
         'artist' => json_decode((string)meta_get('spotify_artist_cache', 'null'), true),
         'sync' => ['zeit' => meta_get('last_sync'), 'ergebnis' => json_decode((string)meta_get('last_sync_result', '{}'), true)],
@@ -332,6 +323,8 @@ case 'link_stats':
     out([
         'tage' => q_all("SELECT datum, SUM(CASE WHEN ziel = '_view' THEN anzahl ELSE 0 END) AS aufrufe, SUM(CASE WHEN ziel <> '_view' THEN anzahl ELSE 0 END) AS klicks FROM {$TB('clicks')} WHERE link_id = ? AND datum >= ? GROUP BY datum ORDER BY datum", [$id, date('Y-m-d', strtotime('-90 days'))]),
         'ziele' => q_all("SELECT ziel, SUM(anzahl) AS anzahl FROM {$TB('clicks')} WHERE link_id = ? AND ziel <> '_view' GROUP BY ziel ORDER BY anzahl DESC", [$id]),
+        'quellen' => q_all("SELECT quelle, SUM(aufrufe) AS aufrufe, SUM(klicks) AS klicks FROM {$TB('quellen')} WHERE link_id = ? AND datum >= ? GROUP BY quelle ORDER BY aufrufe DESC", [$id, date('Y-m-d', strtotime('-90 days'))]),
+        'quellen_namen' => LINK_QUELLEN_NAMEN,
     ]);
 
 case 'link_save':
@@ -354,6 +347,7 @@ case 'link_save':
 
 case 'link_delete':
     q("DELETE FROM {$TB('clicks')} WHERE link_id = ?", [$int('id')]);
+    q("DELETE FROM {$TB('quellen')} WHERE link_id = ?", [$int('id')]);
     q("DELETE FROM {$TB('links')} WHERE id = ?", [$int('id')]);
     out(['ok' => true]);
 
@@ -434,7 +428,7 @@ case 'settings_save':
         'dna_genre', 'dna_vibe', 'dna_referenzen', 'dna_zielgruppe', 'dna_usp', 'dna_themen', 'dna_ton', 'dna_labels', 'dna_stadt',
         'bio_kurz', 'bio_lang', 'booking_email', 'booking_name', 'epk_aktiv', 'epk_highlights', 'epk_video', 'brand', 'theme',
         'anthropic_key', 'ki_modell', 'mail_from', 'fan_reward', 'fan_reward_schwelle', 'fan_box_text',
-        'ig_app_id', 'ig_app_secret', 'tt_client_key', 'tt_client_secret', 'sc_client_id', 'sc_client_secret', 'sc_profil', 'link_instagram', 'link_tiktok', 'link_youtube', 'link_soundcloud', 'link_beatport', 'link_website'];
+        'ig_app_id', 'ig_app_secret', 'tt_client_key', 'tt_client_secret', 'sc_client_id', 'sc_client_secret', 'sc_profil', 'posts_pro_woche', 'bericht_mail', 'link_instagram', 'link_tiktok', 'link_youtube', 'link_soundcloud', 'link_beatport', 'link_website'];
     foreach ($felder as $k) {
         if (!array_key_exists($k, $in)) continue;
         $val = trim((string)$in[$k]);
@@ -775,6 +769,50 @@ case 'posts_stats':
     $ohne = (int)q_val("SELECT COUNT(*) FROM {$TB('posts')} WHERE status = 'online' AND (views IS NULL OR views = 0)");
     out(['formate' => $gruppe('format'), 'plattformen' => $gruppe('plattform'), 'anzahl' => count($rows), 'schnitt' => (int)round($avg),
          'top' => array_slice(array_values(array_sort_views($rows)), 0, 5), 'recycle' => array_slice($recycle, 0, 6), 'ohne_zahlen' => $ohne]);
+
+
+// ---------- Wochenbericht ----------
+case 'bericht':
+    $w = (string)($_GET['woche'] ?? $v('woche'));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $w)) $w = date('Y-m-d', strtotime('-7 days'));
+    $b = wochenbericht($w, $KENNZAHLEN);
+    $b['quellen_namen'] = LINK_QUELLEN_NAMEN;
+    $b['text'] = bericht_text($b);
+    $b['mail'] = setting('bericht_mail');
+    out($b);
+
+case 'bericht_senden':
+    $an = trim((string)($v('an') ?: setting('bericht_mail')));
+    if (!filter_var($an, FILTER_VALIDATE_EMAIL)) fail('Bitte eine gültige E-Mail-Adresse angeben.');
+    $b = wochenbericht((string)$v('woche') ?: date('Y-m-d', strtotime('-7 days')), $KENNZAHLEN);
+    try { $ok = mail_senden($an, setting('kuenstler', 'Ozee') . ' · Wochenbericht KW ' . $b['kw'], bericht_text($b)); } catch (Throwable $e) { fail($e->getMessage()); }
+    out(['ok' => $ok, 'an' => $an]);
+
+// ---------- Globale Suche ----------
+case 'suche':
+    $such = trim((string)($_GET['q'] ?? $v('q')));
+    if (mb_strlen($such) < 2) out(['treffer' => []]);
+    $like = '%' . str_replace(['\\', '%', '_'], '', mb_strtolower($such)) . '%';   // Platzhalterzeichen entfernen (MySQL & SQLite)
+    $L = fn($col) => "LOWER($col) LIKE ?";
+    $treffer = [];
+    $add = function (string $art, array $rows, callable $fn) use (&$treffer) { foreach ($rows as $r) $treffer[] = ['art' => $art] + $fn($r); };
+    $add('release', q_all("SELECT id, titel, artists, datum, cover_url FROM {$TB('releases')} WHERE {$L('titel')} OR {$L('artists')} OR {$L('label')} ORDER BY datum DESC LIMIT 6", [$like, $like, $like]),
+        fn($r) => ['id' => $r['id'], 'titel' => $r['titel'], 'info' => trim(($r['artists'] ?? '') . ' · ' . ($r['datum'] ?? ''), ' ·'), 'bild' => $r['cover_url']]);
+    $add('post', q_all("SELECT id, titel, plattform, datum, status FROM {$TB('posts')} WHERE {$L('titel')} OR {$L('hook')} OR {$L('caption')} OR {$L('notizen')} ORDER BY datum DESC LIMIT 8", [$like, $like, $like, $like]),
+        fn($r) => ['id' => $r['id'], 'titel' => $r['titel'], 'info' => trim(($r['plattform'] ?? '') . ' · ' . ($r['status'] ?? '') . ' · ' . ($r['datum'] ?? ''), ' ·')]);
+    $add('idee', q_all("SELECT id, titel, format FROM {$TB('ideas')} WHERE {$L('titel')} OR {$L('beschreibung')} ORDER BY id DESC LIMIT 6", [$like, $like]),
+        fn($r) => ['id' => $r['id'], 'titel' => $r['titel'], 'info' => (string)$r['format']]);
+    $add('kontakt', q_all("SELECT id, name, typ, firma FROM {$TB('contacts')} WHERE {$L('name')} OR {$L('firma')} OR {$L('email')} OR {$L('instagram')} OR {$L('notizen')} LIMIT 6", [$like, $like, $like, $like, $like]),
+        fn($r) => ['id' => $r['id'], 'titel' => $r['name'], 'info' => trim(($r['typ'] ?? '') . ' · ' . ($r['firma'] ?? ''), ' ·')]);
+    $add('playlist', q_all("SELECT id, name, owner_name, followers FROM {$TB('playlists')} WHERE {$L('name')} OR {$L('owner_name')} OR {$L('kontakt')} LIMIT 6", [$like, $like, $like]),
+        fn($r) => ['id' => $r['id'], 'titel' => $r['name'], 'info' => trim(($r['owner_name'] ?? '') . ($r['followers'] ? ' · ' . number_format((int)$r['followers'], 0, ',', '.') . ' Follower' : ''), ' ·')]);
+    $add('link', q_all("SELECT id, slug, titel FROM {$TB('links')} WHERE {$L('titel')} OR {$L('slug')} LIMIT 5", [$like, $like]),
+        fn($r) => ['id' => $r['id'], 'titel' => $r['titel'], 'info' => '/l/' . $r['slug']]);
+    $add('event', q_all("SELECT id, titel, ort, stadt, datum FROM {$TB('events')} WHERE {$L('titel')} OR {$L('ort')} OR {$L('stadt')} ORDER BY datum DESC LIMIT 5", [$like, $like, $like]),
+        fn($r) => ['id' => $r['id'], 'titel' => $r['titel'], 'info' => trim(($r['stadt'] ?? '') . ' · ' . ($r['datum'] ?? ''), ' ·')]);
+    $add('fan', q_all("SELECT id, email, name FROM {$TB('fans')} WHERE {$L('email')} OR {$L('name')} LIMIT 5", [$like, $like]),
+        fn($r) => ['id' => $r['id'], 'titel' => $r['email'], 'info' => (string)$r['name']]);
+    out(['treffer' => $treffer]);
 
 
 default:

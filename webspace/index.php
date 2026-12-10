@@ -28,6 +28,7 @@ $v = urlencode(OZ_VERSION);
 <script src="assets/vorlagen.js?v=<?= $v ?>"></script>
 <script src="assets/app.js?v=<?= $v ?>"></script>
 <script src="assets/app2.js?v=<?= $v ?>"></script>
+<script src="assets/app3.js?v=<?= $v ?>"></script>
 <script src="assets/mobil.js?v=<?= $v ?>"></script>
 </body>
 </html>

@@ -9,6 +9,8 @@ $slug = slugify((string)($_GET['s'] ?? 'bio'));
 $link = q_one('SELECT * FROM ' . t('links') . ' WHERE slug = ? AND aktiv = 1', [$slug]);
 if (!$link) nicht_gefunden();
 zaehle((int)$link['id'], '_view');
+$quelle = link_quelle();
+zaehle_quelle((int)$link['id'], $quelle, 'aufrufe');
 // Empfehlungslink eines Fans (?r=CODE): Aufruf gutschreiben, Code für die Anmeldung merken
 $ref = preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['r'] ?? ''));
 if ($ref !== '' && !ist_bot()) { try { q('UPDATE ' . t('fans') . ' SET ref_klicks = ref_klicks + 1 WHERE ref_code = ?', [$ref]); } catch (Throwable $e) {} }
@@ -40,7 +42,7 @@ elseif ($release && !$noch && !empty($release['soundcloud_url'])) {
 echo '<nav class="ziele">';
 foreach ($ziele as $i => $z) {
     $typ = ZIEL_TYPEN[$z['key']] ?? ZIEL_TYPEN['link'];
-    echo '<a class="ziel z-' . h($z['key']) . '" href="' . h(asset_base()) . 'go.php?l=' . (int)$link['id'] . '&amp;z=' . $i . '" rel="noopener">'
+    echo '<a class="ziel z-' . h($z['key']) . '" href="' . h(asset_base()) . 'go.php?l=' . (int)$link['id'] . '&amp;z=' . $i . '&amp;q=' . h($quelle) . '" rel="noopener">'
        . ziel_icon($z['key']) . '<span>' . h($z['label'] ?: $typ[0]) . '</span><em>' . h($typ[1]) . '</em></a>';
 }
 echo '</nav>';
@@ -50,7 +52,7 @@ if ($istBio) {
     $neu = q_all('SELECT l.slug, l.titel, COALESCE(NULLIF(l.cover_url, \'\'), r.cover_url) AS cover, r.datum FROM ' . t('links') . ' l LEFT JOIN ' . t('releases') . " r ON r.id = l.release_id WHERE l.aktiv = 1 AND l.slug <> 'bio' ORDER BY (r.datum IS NULL), r.datum DESC, l.id DESC LIMIT 4");
     if ($neu) {
         echo '<h2>Neu</h2><div class="kacheln">';
-        foreach ($neu as $n) echo '<a class="kachel" href="' . h(asset_base()) . 'l/' . h($n['slug']) . '">' . ($n['cover'] ? '<img src="' . h($n['cover']) . '" alt="" loading="lazy">' : '<div class="ph"></div>') . '<span>' . h($n['titel']) . '</span></a>';
+        foreach ($neu as $n) echo '<a class="kachel" href="' . h(asset_base()) . 'l/' . h($n['slug']) . '?q=bio">' . ($n['cover'] ? '<img src="' . h($n['cover']) . '" alt="" loading="lazy">' : '<div class="ph"></div>') . '<span>' . h($n['titel']) . '</span></a>';
         echo '</div>';
     }
     $ev = q_all('SELECT * FROM ' . t('events') . ' WHERE oeffentlich = 1 AND datum >= ? ORDER BY datum LIMIT 4', [date('Y-m-d')]);

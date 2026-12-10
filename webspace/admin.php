@@ -70,7 +70,71 @@ function paket_lesen(string $zipPfad): array {
     return ['version' => $version, 'prefix' => $prefix, 'dateien' => $dateien, 'changelog' => $abschnitt];
 }
 
-/** Sichert alle Programmdateien (ohne config.local.php und Wartungsordner). */
+// ---------- Datenbank-Sicherung ----------
+function adb(): ?PDO {
+    global $cfg;
+    try {
+        if (($cfg['db_driver'] ?? '') === 'sqlite') $pdo = new PDO('sqlite:' . $cfg['db_file']);
+        else $pdo = new PDO(sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', $cfg['db_host'] ?? '127.0.0.1', $cfg['db_name'] ?? ''), $cfg['db_user'] ?? '', $cfg['db_pass'] ?? '');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        return $pdo;
+    } catch (Throwable $e) { return null; }
+}
+/** Alle Tabellen mit unserem Präfix (die Wunschbox in derselben Datenbank bleibt außen vor). */
+function db_tabellen(PDO $pdo): array {
+    global $cfg;
+    $pre = $cfg['db_prefix'] ?? 'oz_';
+    $namen = ($cfg['db_driver'] ?? '') === 'sqlite'
+        ? $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN)
+        : $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+    return array_values(array_filter($namen, fn($n) => str_starts_with($n, $pre)));
+}
+function db_dump(): ?string {
+    global $cfg;
+    $pdo = adb();
+    if (!$pdo) return null;
+    $out = ['format' => 'ozee-hq-db-1', 'version' => ver_aktuell(), 'prefix' => $cfg['db_prefix'] ?? 'oz_', 'erstellt' => date('c'), 'tabellen' => []];
+    foreach (db_tabellen($pdo) as $t) $out['tabellen'][$t] = $pdo->query('SELECT * FROM ' . $t)->fetchAll();
+    return json_encode($out, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+}
+/** Spielt einen Dump zurück: leert jede bekannte Tabelle und füllt sie neu – alles oder nichts. */
+function db_einspielen(string $json): int {
+    $d = json_decode($json, true);
+    if (($d['format'] ?? '') !== 'ozee-hq-db-1' || !is_array($d['tabellen'] ?? null)) throw new RuntimeException('Keine gültige Datenbank-Sicherung.');
+    global $cfg;
+    if (($d['prefix'] ?? '') !== ($cfg['db_prefix'] ?? 'oz_')) throw new RuntimeException('Die Sicherung gehört zu einem anderen Tabellen-Präfix (' . ($d['prefix'] ?? '?') . ').');
+    $pdo = adb();
+    if (!$pdo) throw new RuntimeException('Datenbank nicht erreichbar.');
+    $vorhanden = db_tabellen($pdo);
+    $n = 0;
+    $pdo->beginTransaction();
+    try {
+        foreach ($d['tabellen'] as $t => $zeilen) {
+            if (!in_array($t, $vorhanden, true)) continue;
+            $spalten = array_keys($pdo->query('SELECT * FROM ' . $t . ' LIMIT 0')->fetch() ?: []);
+            if (!$spalten) { $st = $pdo->query('SELECT * FROM ' . $t . ' LIMIT 0'); for ($i = 0; $i < $st->columnCount(); $i++) $spalten[] = $st->getColumnMeta($i)['name']; }
+            $pdo->exec('DELETE FROM ' . $t);
+            foreach ($zeilen as $z) {
+                $z = array_intersect_key($z, array_flip($spalten));
+                if (!$z) continue;
+                $pdo->prepare('INSERT INTO ' . $t . ' (' . implode(',', array_keys($z)) . ') VALUES (' . implode(',', array_fill(0, count($z), '?')) . ')')->execute(array_values($z));
+                $n++;
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    return $n;
+}
+function zip_hat_db(string $zip): bool {
+    $z = new ZipArchive();
+    if ($z->open($zip) !== true) return false;
+    $ja = $z->locateName('datenbank.json') !== false;
+    $z->close();
+    return $ja;
+}
+
+/** Sichert alle Programmdateien (ohne config.local.php und Wartungsordner) – plus die Datenbank. */
 function sichern(string $grund): string {
     $ziel = wdir() . '/backup/backup-' . ver_aktuell() . '-' . date('Ymd-His') . '-' . $grund . '.zip';
     $z = new ZipArchive();
@@ -82,6 +146,7 @@ function sichern(string $grund): string {
         $z->addFile($f->getPathname(), 'webspace/' . $rel);
     }
     $z->addFromString('VERSION', ver_aktuell());
+    if ($dump = db_dump()) $z->addFromString('datenbank.json', $dump);
     $z->close();
     aufraeumen(wdir() . '/backup', 'backup-*.zip', BACKUPS_BEHALTEN);
     return basename($ziel);
@@ -171,6 +236,33 @@ if ($drin && $post) {
             $n = entpacken($pfad, true);
             @file_put_contents(wdir() . '/update.log', date('c') . " Rücksprung $alt -> {$p['version']} ($n Dateien, Sicherung $sich)\n", FILE_APPEND);
             $meldung = "Zurück auf Version {$p['version']} ($n Dateien). Die Version davor liegt als $sich in den Sicherungen. admin.php bleibt auf dem neuesten Stand.";
+        } elseif ($akt === 'db_laden') {
+            $dump = db_dump();
+            if (!$dump) throw new RuntimeException('Datenbank nicht erreichbar.');
+            header('Content-Type: application/json; charset=utf-8');
+            header('Content-Disposition: attachment; filename="ozee-hq-datenbank-' . date('Y-m-d-His') . '.json"');
+            header('Cache-Control: no-store');
+            echo $dump;
+            exit;
+        } elseif ($akt === 'db_zurueck') {
+            $pfad = wdir() . '/backup/' . basename((string)($_POST['datei'] ?? ''));
+            $z = new ZipArchive();
+            if (!is_file($pfad) || $z->open($pfad) !== true) throw new RuntimeException('Sicherung nicht gefunden.');
+            $json = $z->getFromName('datenbank.json');
+            $z->close();
+            if ($json === false) throw new RuntimeException('In dieser Sicherung ist keine Datenbank enthalten.');
+            $sich = sichern('vor-db-ruecksprung');
+            $n = db_einspielen($json);
+            @file_put_contents(wdir() . '/update.log', date('c') . " Datenbank aus " . basename($pfad) . " wiederhergestellt ($n Zeilen, Sicherung $sich)\n", FILE_APPEND);
+            $meldung = "Datenbank wiederhergestellt ($n Zeilen). Der Stand davor liegt als $sich in den Sicherungen.";
+        } elseif ($akt === 'db_hochladen') {
+            $f = $_FILES['dump'] ?? null;
+            if (!$f || $f['error'] !== UPLOAD_ERR_OK) throw new RuntimeException('Upload fehlgeschlagen.');
+            $json = (string)file_get_contents($f['tmp_name']);
+            $sich = sichern('vor-db-import');
+            $n = db_einspielen($json);
+            @file_put_contents(wdir() . '/update.log', date('c') . " Datenbank aus Datei importiert ($n Zeilen, Sicherung $sich)\n", FILE_APPEND);
+            $meldung = "Datenbank importiert ($n Zeilen). Der Stand davor liegt als $sich in den Sicherungen.";
         } elseif ($akt === 'sichern') {
             $meldung = 'Sicherung angelegt: ' . sichern('manuell');
         } elseif ($akt === 'pw_aendern') {
@@ -237,9 +329,18 @@ $cssV = urlencode(ver_aktuell());
     <?php if (!$bk): ?><div class="empty">Noch keine Sicherungen – die erste entsteht beim ersten Update.</div><?php else: ?>
     <ul class="list"><?php foreach ($bk as $b): $bn = basename($b); preg_match('/^backup-([\d.]+)-(\d{8})-(\d{6})-?(.*)\.zip$/', $bn, $m); ?>
       <li><div class="grow"><div class="t">Version <?= h($m[1] ?? '?') ?></div><div class="s"><?= isset($m[2]) ? h(date('d.m.Y H:i', strtotime($m[2] . ' ' . $m[3]))) : '' ?> · <?= h(str_replace('-', ' ', $m[4] ?? '')) ?> · <?= h(number_format(filesize($b) / 1024, 0, ',', '.')) ?> KB</div></div>
-        <form method="post" onsubmit="return confirm('Auf Version <?= h($m[1] ?? '') ?> zurückspringen? Der aktuelle Stand wird vorher gesichert.')"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="akt" value="zurueck"><input type="hidden" name="datei" value="<?= h($bn) ?>"><button class="btn sm">Zurückspringen</button></form></li>
+        <form method="post" onsubmit="return confirm('Programm auf Version <?= h($m[1] ?? '') ?> zurücksetzen? Der aktuelle Stand wird vorher gesichert.')"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="akt" value="zurueck"><input type="hidden" name="datei" value="<?= h($bn) ?>"><button class="btn sm">Programm zurück</button></form>
+        <?php if (zip_hat_db($b)): ?><form method="post" onsubmit="return confirm('Datenbank auf den Stand dieser Sicherung zurücksetzen? Alles, was seitdem eingetragen wurde, ist danach weg. Der aktuelle Stand wird vorher gesichert.')"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="akt" value="db_zurueck"><input type="hidden" name="datei" value="<?= h($bn) ?>"><button class="btn sm ghost">Daten zurück</button></form><?php endif; ?></li>
     <?php endforeach; ?></ul>
-    <p class="muted" style="font-size:12.5px">Die letzten <?= BACKUPS_BEHALTEN ?> bleiben. Datenbank-Änderungen werden beim Rücksprung nicht rückgängig gemacht – neue Spalten stören alte Versionen aber nicht.</p><?php endif; ?>
+    <p class="muted" style="font-size:12.5px">Die letzten <?= BACKUPS_BEHALTEN ?> bleiben. Jede Sicherung enthält Programm <b>und</b> Datenbank (ab 1.3). „Programm zurück“ lässt deine Daten in Ruhe, „Daten zurück“ setzt nur die Datenbank zurück.</p><?php endif; ?>
+  </div>
+
+  <div class="panel" style="margin-bottom:16px"><h2>Datenbank</h2>
+    <p class="muted" style="font-size:13.5px">Alle Inhalte (Releases, Posts, Fans, Zahlen …) als eine Datei – z. B. einmal im Monat auf den eigenen Rechner legen.</p>
+    <div class="actions"><form method="post"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="akt" value="db_laden"><button class="btn">Datenbank herunterladen</button></form></div>
+    <details style="margin-top:12px"><summary>Aus Datei wiederherstellen</summary>
+      <form method="post" enctype="multipart/form-data" class="form" style="grid-template-columns:1fr auto;align-items:end;margin-top:8px" onsubmit="return confirm('Alle aktuellen Daten durch den Inhalt der Datei ersetzen? Vorher wird automatisch gesichert.')">
+        <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="akt" value="db_hochladen"><input type="file" name="dump" accept=".json" required><button class="btn">Einspielen</button></form></details>
   </div>
 
   <?php $log = @file_get_contents(wdir() . '/update.log'); if ($log): ?>

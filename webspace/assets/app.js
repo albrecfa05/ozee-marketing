@@ -68,6 +68,8 @@ const IC = {
   kontakte: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
   events: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   einnahmen: '<path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+  bericht: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 17v-3M12 17v-6M16 17v-2"/>',
+  suche: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   score: '<path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1.5"/>',
   dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/>',
   wand: '<path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5M3 21l9-9"/>',
@@ -83,7 +85,7 @@ const IC = {
 const icon = (n, cls = '') => `<svg class="${cls}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[n] || ''}</svg>`;
 
 const NAV_GRUPPEN = [
-  ['', [['dashboard', 'Übersicht'], ['assistent', 'KI-Assistent']]],
+  ['', [['dashboard', 'Übersicht'], ['bericht', 'Wochenbericht'], ['assistent', 'KI-Assistent']]],
   ['Content', [['content', 'Content-Plan'], ['vorlagen', 'Formate & Vorlagen'], ['ideen', 'Ideen']]],
   ['Musik', [['releases', 'Releases'], ['playlists', 'Playlist-Register']]],
   ['Wachstum', [['kanaele', 'Insta, TikTok & SoundCloud'], ['zahlen', 'Zahlen'], ['links', 'Smart Links'], ['fans', 'Fans & Newsletter'], ['downloads', 'Downloads']]],
@@ -895,15 +897,19 @@ VIEWS.links = async view => {
     const s = (await api('settings_get')).settings;
     linkForm({ slug: 'bio', titel: s.kuenstler || ME.kuenstler, untertitel: 'Progressive House · Festival EDM', ziele: [{ key: 'spotify', label: 'Spotify', url: s.spotify_artist || '' }, { key: 'youtube', label: 'YouTube', url: '' }, { key: 'instagram', label: 'Instagram', url: '' }, { key: 'tiktok', label: 'TikTok', url: '' }, { key: 'soundcloud', label: 'SoundCloud', url: '' }, { key: 'website', label: 'ozeemusic.com', url: 'https://ozeemusic.com' }] });
   };
-  $$('[data-copy]', view).forEach(b => b.onclick = () => copy(linkUrl(b.dataset.copy), 'Link kopiert'));
-  $$('[data-qr]', view).forEach(b => b.onclick = () => qrModal(linkUrl(b.dataset.qr), b.dataset.qr));
+  $$('[data-copy]', view).forEach(b => b.onclick = () => linkMitQuelle(b.dataset.copy));
+  $$('[data-qr]', view).forEach(b => b.onclick = () => qrModal(linkUrl(b.dataset.qr) + '?q=qr', b.dataset.qr));
   $$('[data-edit]', view).forEach(b => b.onclick = () => linkForm(rows.find(l => String(l.id) === b.dataset.edit)));
   $$('[data-stat]', view).forEach(b => b.onclick = async () => {
     const l = rows.find(x => String(x.id) === b.dataset.stat);
     const s = await api('link_stats', null, { qs: '&id=' + l.id });
     const m = modal(`<div class="mh"><h2>${esc(l.titel)} · 90 Tage</h2><button class="iconbtn" data-close>${icon('x')}</button></div>
       <div style="height:240px"><canvas id="cS"></canvas></div><hr><h3>Klicks nach Ziel</h3>
-      ${s.ziele.length ? `<ul class="list">${s.ziele.map(z => `<li><div class="grow">${esc(ZIEL_TYPEN[z.ziel] || z.ziel)}</div><b>${fmt(z.anzahl)}</b></li>`).join('')}</ul>` : '<div class="empty">Noch keine Klicks.</div>'}`, { wide: true });
+      ${s.ziele.length ? `<ul class="list">${s.ziele.map(z => `<li><div class="grow">${esc(ZIEL_TYPEN[z.ziel] || z.ziel)}</div><b>${fmt(z.anzahl)}</b></li>`).join('')}</ul>` : '<div class="empty">Noch keine Klicks.</div>'}
+      <hr><h3>Woher kommen die Leute?</h3>
+      ${s.quellen && s.quellen.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Quelle</th><th class="num">Aufrufe</th><th class="num">Klicks</th><th class="num">Klickrate</th></tr></thead><tbody>
+        ${s.quellen.map(q => `<tr><td>${esc(s.quellen_namen[q.quelle] || q.quelle)}</td><td class="num">${fmt(q.aufrufe)}</td><td class="num">${fmt(q.klicks)}</td><td class="num">${+q.aufrufe ? Math.round(q.klicks / q.aufrufe * 100) + ' %' : '–'}</td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="muted" style="font-size:13px">Noch keine Daten. Tipp: Beim Kopieren die passende Quelle wählen (TikTok-Bio, Story, Newsletter …) – dann siehst du hier, welcher Kanal wirklich Hörer bringt.</p>'}`, { wide: true });
     $$('[data-close]', m.el).forEach(x => x.onclick = m.close);
     if (s.tage.length) lineChart($('#cS', m.el), [
       { label: 'Aufrufe', data: s.tage.map(t => +t.aufrufe), borderColor: '#8a93ab', backgroundColor: '#8a93ab' },

@@ -34,6 +34,13 @@ python release.py            # nur prüfen
 Dann `dist/ozee-hq-1.4.zip` in `admin.php` hochladen → Vorschau → Installieren.
 Datenbank-Änderungen laufen über die nummerierten Migrationen in `webspace/lib/core.php` automatisch.
 
+**Automatisch über GitHub:** Bei jedem Push prüft die Action *Prüfen & Paket bauen* (`.github/workflows/pruefen.yml`) die PHP- und JS-Syntax und die Versionsnummern und macht eine Probe-Installation mit SQLite. Das fertige ZIP liegt danach unter *Actions → Lauf → Artifacts*.
+Für ein offizielles Release einen Tag pushen – dann hängt das ZIP direkt am GitHub-Release:
+
+```bash
+git tag v1.4 && git push origin v1.4
+```
+
 ## Lokal testen
 
 ```bash

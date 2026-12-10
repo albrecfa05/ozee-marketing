@@ -1,7 +1,7 @@
 <?php
 // Ozee Marketing-Plattform – Kern (Datenbank, Einstellungen, Sitzung, Migrationen)
 // Die Versionsnummer setzt `python release.py X.Y` – nicht von Hand ändern.
-define('OZ_VERSION', '1.2');
+define('OZ_VERSION', '1.3');
 define('OZ_ROOT', dirname(__DIR__));
 
 date_default_timezone_set('Europe/Berlin');
@@ -166,6 +166,10 @@ function oz_migrations(): array {
             "UPDATE {$T('releases')} SET art = 'erscheint_in' WHERE typ IN ('feature/remix', 'compilation')",
             "ALTER TABLE {$T('releases')} ADD COLUMN soundcloud_url VARCHAR(500)",
         ],
+        4 => [
+            // Smart Links: woher kommen Aufrufe und Klicks? (TikTok-Bio, Insta-Story, Newsletter …)
+            "CREATE TABLE IF NOT EXISTS {$T('quellen')} (link_id INT NOT NULL, quelle VARCHAR(24) NOT NULL, datum DATE NOT NULL, aufrufe INT NOT NULL DEFAULT 0, klicks INT NOT NULL DEFAULT 0, PRIMARY KEY (link_id, quelle, datum))$E",
+        ],
     ];
 }
 
@@ -239,6 +243,22 @@ function http_json(string $url, array $headers = [], ?string $post = null): arra
         throw new RuntimeException("HTTP $code: $msg");
     }
     return is_array($data) ? $data : [];
+}
+
+/** Alle Kennzahlen: [plattform, kennzahl, Plattform-Name, Bezeichnung] */
+function kennzahlen_liste(): array {
+    return [
+    ['spotify', 'hoerer', 'Spotify', 'Monatliche Hörer'],
+    ['spotify', 'follower', 'Spotify', 'Follower'],
+    ['spotify', 'streams28', 'Spotify', 'Streams (28 Tage)'],
+    ['youtube', 'abonnenten', 'YouTube', 'Abonnenten'],
+    ['youtube', 'aufrufe', 'YouTube', 'Aufrufe gesamt'],
+    ['instagram', 'follower', 'Instagram', 'Follower'],
+    ['tiktok', 'follower', 'TikTok', 'Follower'],
+    ['tiktok', 'likes', 'TikTok', 'Likes gesamt'],
+    ['soundcloud', 'follower', 'SoundCloud', 'Follower'],
+    ['soundcloud', 'plays', 'SoundCloud', 'Plays gesamt'],
+    ];
 }
 
 /** Standard-Checkliste für Releases. Zeilenformat: Tage relativ zum Release | Aufgabe */

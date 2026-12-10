@@ -16,7 +16,7 @@ function meineTabs() {
   const t = prefs().tabs;
   return Array.isArray(t) && t.length ? t.filter(k => k === 'm' || NAV.some(n => n[0] === k)).slice(0, 4) : TABS;
 }
-const KURZNAMEN = { dashboard: 'Start', m: 'Ansichten', content: 'Plan', assistent: 'KI', releases: 'Releases', vorlagen: 'Formate', ideen: 'Ideen', playlists: 'Playlists', kanaele: 'Kanäle', zahlen: 'Zahlen', links: 'Links', fans: 'Fans', downloads: 'Downloads', brand: 'Branding', epk: 'Presse', kontakte: 'Kontakte', events: 'Gigs', einnahmen: 'Geld', score: 'Score', einstellungen: 'Setup' };
+const KURZNAMEN = { bericht: 'Bericht', dashboard: 'Start', m: 'Ansichten', content: 'Plan', assistent: 'KI', releases: 'Releases', vorlagen: 'Formate', ideen: 'Ideen', playlists: 'Playlists', kanaele: 'Kanäle', zahlen: 'Zahlen', links: 'Links', fans: 'Fans', downloads: 'Downloads', brand: 'Branding', epk: 'Presse', kontakte: 'Kontakte', events: 'Gigs', einnahmen: 'Geld', score: 'Score', einstellungen: 'Setup' };
 function tabName(k) { return KURZNAMEN[k] || (NAV.find(n => n[0] === k) || [k, k])[1]; }
 
 // Navigation um „Meine Ansichten“ ergänzen
@@ -39,10 +39,12 @@ const SCHNELL = {
   qr_bio: ['📱', 'QR Bio-Seite', () => qrModal(ME.base + '/l/bio', 'bio')],
   qr_fans: ['💌', 'QR Fan-Anmeldung', () => qrModal(ME.base + '/fans', 'fans')],
   fan: ['🙋', 'Fan eintragen', () => formModal({ title: 'Fan eintragen', fields: [{ k: 'email', label: 'E-Mail', type: 'email', req: true }, { k: 'name', label: 'Vorname' }], onSave: async d => { await api('fan_save', { ...d, quelle: 'Handy', interessen: 'releases' }); toast('Eingetragen – Bestätigungs-Mail folgt'); } })],
+  suche: ['🔍', 'Suchen', () => sucheOeffnen()],
+  bericht: ['📰', 'Wochenbericht', () => location.hash = '#/bericht'],
   einnahme: ['💶', 'Einnahme', () => formModal({ title: 'Einnahme', values: { datum: heute(), quelle: 'gage' }, fields: [{ k: 'betrag', label: 'Betrag (€)', req: true, half: true }, { k: 'datum', label: 'Datum', type: 'date', half: true }, { k: 'quelle', label: 'Quelle', type: 'select', opts: QUELLEN }, { k: 'notiz', label: 'Notiz' }], onSave: async d => { await api('revenue_save', d); toast('Gespeichert'); } })],
   support: ['🎧', 'DJ-Support melden', async () => { const { rows } = await api('releases_list'); formModal({ title: 'Wer hat deinen Track gespielt?', values: { datum: heute(), release_id: rows[0]?.id }, fields: [{ k: 'dj', label: 'DJ', req: true }, { k: 'release_id', label: 'Track', type: 'select', opts: Object.fromEntries(rows.map(r => [r.id, r.titel])) }, { k: 'wo', label: 'Wo?' }, { k: 'datum', label: 'Datum', type: 'date' }], onSave: async d => { await api('support_save', d); toast('Gespeichert 🙌'); } }); }],
 };
-const SCHNELL_STANDARD = ['post', 'idee', 'zahlen', 'woche', 'skript', 'copy_bio'];
+const SCHNELL_STANDARD = ['post', 'idee', 'zahlen', 'woche', 'skript', 'suche'];
 
 const WIDGETS = {
   vorschlaege: { emoji: '✨', name: 'Vorschläge', info: 'Was heute sinnvoll ist – automatisch', render(el, D) {
@@ -114,6 +116,9 @@ const WIDGETS = {
     el.innerHTML = `<form class="mquick"><input placeholder="Idee in einem Satz …" maxlength="190"><button class="btn primary sm">Rein</button></form>`;
     $('form', el).onsubmit = async e => { e.preventDefault(); const i = $('input', el); if (!i.value.trim()) return; await api('idea_save', { titel: i.value.trim(), wirkung: 3, aufwand: 3, person: ME.user.name }); i.value = ''; toast('💡 Im Ideen-Pool'); };
   } },
+  serie: { emoji: '🔥', name: 'Posting-Serie', info: 'Wochen in Folge mit erreichtem Posting-Ziel', render(el, D) {
+    el.innerHTML = serieKarte(D.serie, true) || '<p class="mleer">Noch keine Daten.</p>';
+  } },
   hook: { emoji: '🪝', name: 'Hook des Tages', info: 'Fertiger Hook aus deinen Formaten', render(el, D) {
     const zeigen = () => {
       const v = zufall(VORLAGEN.filter(x => !x.story && (!x.release || D.naechster_release))), thema = zufall(THEMEN);
@@ -147,10 +152,10 @@ const WIDGETS = {
 };
 
 const VORLAGEN_ANSICHTEN = {
-  heute: { name: 'Heute', emoji: '☀️', widgets: ['vorschlaege', 'heute', 'aufgaben', 'schnell'] },
+  heute: { name: 'Heute', emoji: '☀️', widgets: ['vorschlaege', 'serie', 'heute', 'aufgaben', 'schnell'] },
   release: { name: 'Release', emoji: '🚀', widgets: ['release', 'aufgaben', 'links', 'followups'] },
   studio: { name: 'Studio', emoji: '🎛', widgets: ['hook', 'idee', 'ideen', { typ: 'schnell', cfg: { aktionen: ['post', 'skript', 'wuerfel', 'woche', 'caption', 'story'] } }] },
-  zahlen: { name: 'Zahlen', emoji: '📈', widgets: ['kpis', 'wachstum', 'links', 'fans', 'einnahmen', 'score'] },
+  zahlen: { name: 'Zahlen', emoji: '📈', widgets: ['kpis', 'serie', 'wachstum', 'links', 'fans', 'einnahmen', 'score'] },
   gig: { name: 'Gig', emoji: '🎧', widgets: ['events', { typ: 'schnell', cfg: { aktionen: ['qr_fans', 'qr_bio', 'fan', 'support', 'einnahme', 'post'] } }, 'notiz', 'fans'] },
   woche: { name: 'Woche', emoji: '🗓', widgets: ['woche', 'saeulen', 'heute', 'ideen'] },
 };
@@ -355,11 +360,12 @@ function mehrMenue(e) {
   if (e) e.preventDefault();
   const m = modal(`<div class="mh"><h2>Mehr</h2><button class="iconbtn" data-close>${icon('x')}</button></div>
     <nav class="nav mehr-nav">${NAV_GRUPPEN.map(([g, items]) => { const rest = items.filter(([k]) => !meineTabs().includes(k)); return rest.length ? (g ? `<div class="navg">${g}</div>` : '') + rest.map(([k, l]) => `<a href="#/${k}">${icon(k)}<span>${l}</span></a>`).join('') : ''; }).join('')}
-    <a href="#" data-anp>${icon('edit')}<span>Ansichten & Leiste anpassen</span></a><a href="#" data-out>${icon('x')}<span>Abmelden</span></a></nav>
+    <a href="#" data-such>${icon('suche')}<span>Suchen</span></a><a href="#" data-anp>${icon('edit')}<span>Ansichten & Leiste anpassen</span></a><a href="#" data-out>${icon('x')}<span>Abmelden</span></a></nav>
     <p class="muted" style="font-size:12.5px;margin-bottom:0">${esc(ME.user.name)} · v${esc(ME.version)}</p>`);
   m.el.classList.add('sheet');
   $$('[data-close]', m.el).forEach(b => b.onclick = m.close);
   $$('.nav a[href^="#/"]', m.el).forEach(a => a.addEventListener('click', m.close));
+  $('[data-such]', m.el).onclick = ev => { ev.preventDefault(); m.close(); sucheOeffnen(); };
   $('[data-anp]', m.el).onclick = ev => { ev.preventDefault(); m.close(); const alle = ansichten(); ansichtBearbeiten(alle, alle.find(a => a.id === prefs().aktiv) || alle[0]); };
   $('[data-out]', m.el).onclick = ev => { ev.preventDefault(); m.close(); $('#logout').click(); };
 }

@@ -21,6 +21,28 @@ function zaehle(int $linkId, string $ziel): void {
     catch (Throwable $e) { /* Zählen darf eine Seite nie kaputt machen */ }
 }
 
+/** Quellen für Smart Links: /l/skyline?q=tt usw. (Namen siehe lib/bericht.php → LINK_QUELLEN_NAMEN). */
+/** Ermittelt die Quelle eines Aufrufs: erst ?q=…, sonst aus dem Referrer, sonst „direkt“. */
+function link_quelle(): string {
+    $q = strtolower(preg_replace('/[^a-z0-9-]/i', '', (string)($_GET['q'] ?? '')));
+    if ($q !== '') return substr($q, 0, 24);
+    $ref = strtolower((string)parse_url((string)($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_HOST));
+    if ($ref === '') return 'direkt';
+    $eigen = strtolower(preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+    $map = ['tiktok' => 'tt', 'instagram' => 'ig', 'youtube' => 'yt', 'youtu.be' => 'yt', 'soundcloud' => 'sc', 'google.' => 'google', 'facebook' => 'fb', 'fb.' => 'fb',
+        't.co' => 'x', 'twitter' => 'x', 'x.com' => 'x', 'whatsapp' => 'wa', 'spotify' => 'spotify', 'ozeemusic' => 'web'];
+    if ($eigen && $ref === $eigen) return 'bio';
+    foreach ($map as $teil => $q) if (str_contains($ref, $teil)) return $q;
+    return 'web';
+}
+function zaehle_quelle(int $linkId, string $quelle, string $art): void {
+    if (ist_bot()) return;
+    try {
+        db_upsert('quellen', ['link_id' => $linkId, 'quelle' => substr($quelle, 0, 24), 'datum' => date('Y-m-d'), 'aufrufe' => $art === 'klicks' ? 0 : 1, 'klicks' => $art === 'klicks' ? 1 : 0],
+            ['link_id', 'quelle', 'datum'], ['aufrufe' => 'plus', 'klicks' => 'plus']);
+    } catch (Throwable $e) { /* nie die Seite stören */ }
+}
+
 function ziel_icon(string $key): string {
     $p = [
         'spotify' => '<circle cx="12" cy="12" r="10"/><path d="M7 9.5c3.5-1 7-.6 10 1M7.5 12.5c3-.8 5.8-.4 8.3 1M8 15.4c2.4-.6 4.6-.3 6.6.8" fill="none" stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round"/>',

@@ -580,3 +580,47 @@ main.view { min-width: 0; }
   .ph { flex-wrap: wrap; }
   main.view.mview { padding-bottom: 160px; }
 }
+
+/* =================== 1.3 =================== */
+.serie { display: flex; gap: 14px; align-items: center; }
+.serie .grow { flex: 1; min-width: 0; }
+.serie b { display: block; font-size: 15px; }
+.serie small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.serie-flamme { position: relative; width: 58px; height: 58px; border-radius: 16px; background: var(--panel2); display: grid; place-items: center; font-size: 26px; flex: none; filter: grayscale(1); opacity: .55; }
+.serie-flamme.an { filter: none; opacity: 1; background: color-mix(in srgb, var(--accent) 16%, var(--panel2)); }
+.serie-flamme b { position: absolute; right: -6px; bottom: -6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--grad); color: var(--on-accent); font: 700 13px/24px var(--head); text-align: center; }
+.serie-balken { display: flex; gap: 3px; align-items: flex-end; height: 32px; margin-top: 8px; }
+.serie-balken i { flex: 1; max-width: 18px; border-radius: 3px; background: var(--line); display: block; }
+.serie-balken i.ok { background: var(--grad); }
+.serie-balken i.jetzt { outline: 1px dashed var(--muted); outline-offset: 1px; }
+.fokus li { font-size: 14.5px; }
+.quellwahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.quellwahl button { display: grid; grid-template-columns: 32px 1fr; gap: 0 10px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); color: var(--text); cursor: pointer; font: inherit; }
+.quellwahl button:hover { border-color: var(--accent); }
+.quellwahl span { grid-row: span 2; font-size: 20px; align-self: center; }
+.quellwahl small { color: var(--muted); font-size: 11.5px; word-break: break-all; }
+.suche-btn { display: flex; align-items: center; gap: 10px; margin: -6px 0 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--muted); cursor: pointer; font: 500 13.5px var(--font); }
+.suche-btn:hover { border-color: var(--accent); color: var(--text); }
+.suche-btn span { flex: 1; text-align: left; }
+kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg2); color: var(--muted); }
+.suche-modal { place-items: start center !important; padding-top: 10vh !important; }
+.suche-modal .modal { padding: 0; overflow: hidden; display: flex; flex-direction: column; max-height: 72vh; }
+.suche-modal .modal::before { display: none !important; }
+.suche-kopf { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.suche-kopf svg { width: 20px; height: 20px; color: var(--accent); flex: none; }
+.suche-kopf input { border: 0; background: none; font-size: 17px; padding: 4px 0; }
+.suche-kopf input:focus { outline: none; }
+.suche-erg { overflow-y: auto; padding: 6px; }
+.suche-gruppe { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); padding: 10px 10px 4px; }
+.suche-t { display: flex; gap: 12px; align-items: center; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.suche-t.on { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent); }
+.suche-t span, .suche-t img { width: 34px; height: 34px; border-radius: 9px; background: var(--bg2); display: grid; place-items: center; flex: none; object-fit: cover; font-size: 16px; }
+.suche-t div { min-width: 0; }
+.suche-t b { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suche-t small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .suche-modal { place-items: start stretch !important; padding: 0 !important; }
+  .suche-modal .modal { max-height: 100vh; height: 100vh; border-radius: 0 !important; animation: none; }
+  .suche-kopf kbd { display: none; }
+}
